@@ -5,3 +5,11 @@ backgroundColor = "#0C0C0E"
 secondaryBackgroundColor = "#16161A"
 textColor = "#F9FAFB"
 font = "sans serif"
+
+[client]
+showErrorDetails = false
+toolbarMode = "minimal"
+
+[server]
+enableCORS = true
+enableXsrfProtection = true

@@ -1,17 +1,26 @@
-# Python virtual environment
+# Virtual Environment & Secrets
 venv/
-__pycache__/
-*.pyc
+.venv/
+.env
+.streamlit/secrets.toml
 
-# Operating System files
+# Python Bytecode & Package Builds
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+src/*.egg-info/
+.pytest_cache/
+
+# Local Caches & Generated Valuation Deliverables
+*.db
+*.sqlite
+*.sqlite3
+*_financials.png
+*_Valuation_Report.pdf
+*.xlsx
 .DS_Store
 
-# Output reports and charts (we only want source code, not the generated files)
-*.pdf
-*.png
-
-# Caches
-.cache/
-*.sqlite
-*.db
-.streamlit/secrets.toml
+# Local credentials and live audit utility
+**/secrets.toml
+/audit_rls_smoke.py

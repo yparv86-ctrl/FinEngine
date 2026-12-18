@@ -1,4 +1,3 @@
-```markdown
 # HANDOFF.md — FinEnginePy v1.0 Snapshot (Target Launch: Jan 1, 2027)
 
 ## 1. Completed & Verified (DO NOT REWRITE)
@@ -25,14 +24,23 @@
 ## 2. Remaining v1.0 Launch Checklist (Target: Jan 1, 2027)
 - [x] Wire `sanitize_ticker` and `sanitize_peer_list` into `pages/2_Batch_Screener.py` (completed & verified).
 - [x] Run `audit_rls_smoke.py` verifying anon lockouts and authenticated cross-tenant `user_id` spoof rejection (7/7 passed).
-- [ ] Run `./venv/bin/python -m pytest` to confirm all unit tests pass after Module 4 edits `[VERIFY]`.
+
+### P0 completed — Dec 18, 2026
+- [x] Ignore all `secrets.toml` files, including `.streamlit/.streamlit/secrets.toml`. Neither credentials file was tracked.
+- [x] Keep the live `audit_rls_smoke.py` utility local and ignored.
+- [x] Run the full post-Module 4 suite. All 17 tests passed offline with `./venv/bin/python -B -m pytest -q -p no:cacheprovider`. This suite does not exercise live tenant isolation.
+- [x] Remove four bytecode files and five generated egg-info files from Git tracking. Ignore local `.agents/` and `.claude/` links into the virtual environment.
+- [x] Include the Batch Screener, Monte Carlo engine and unit tests in release candidate `0876913`.
+
+GitHub `main` was verified through `794d53d`. That follow-up replaced the live JPM lookup in `test_ddm.py` with deterministic CAPM and dividend valuation assertions and added `tests/test_guards.py` for routing, input validation and cash flow checks. The suite grew from 3 to 17 cases.
+
+### Open launch items
 - [ ] Verify two distinct real accounts cannot read each other's rows in `audit_ledger` (optional double-check alongside Test 7) `[VERIFY]`.
 - [ ] Confirm `db.py` `except Exception as exc:` signup error refinement (rate-limit / already-registered / paused-DB messages) is saved locally `[VERIFY]`.
 - [ ] Confirm `generate_pdf_bytes` in `pipeline.py` has `from reportlab.lib.utils import ImageReader` and zero syntax issues `[VERIFY]`.
-- [ ] Confirm `audit_rls_smoke.py` is listed in `.gitignore` (or removed before public repo push) `[VERIFY]`.
 - [ ] Add a lightweight in-app **"Submit Feedback / Report Bug"** mechanism (form or link/table) without weakening RLS.
 - [ ] Rewrite `README.md` as an institutional/portfolio technical brief (architecture, DCF/DDM routing, Monte Carlo, 7-point RLS audit).
-- [ ] Create clean pre-launch Git commit & tag `v1.0`.
+- [ ] Verify final release readiness and tag the approved commit `v1.0`.
 - [ ] Deploy to Streamlit Community Cloud and configure `SUPABASE_URL` / `SUPABASE_KEY` in the cloud Secrets vault.
 
 ## 3. Known Quirks & Past Bugs (Do Not Reintroduce)

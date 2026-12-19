@@ -23,7 +23,6 @@ from finenginepy.dcf_model import (
 from finenginepy.ddm_model import run_ddm_valuation
 from finenginepy.guards import (
     ValuationError,
-    sanitize_peer_list,
     sanitize_ticker,
     validate_company,
 )
@@ -273,6 +272,7 @@ raw_basket_input = st.sidebar.text_area(
     value=default_basket,
     placeholder="e.g. AAPL, MSFT, JPM, NVDA, PG",
     height=100,
+    max_chars=512,
 )
 
 use_live_tnx = st.sidebar.toggle("Use Live 10Y Treasury Yield (^TNX)", value=True)
@@ -303,7 +303,20 @@ with st.sidebar.expander("Submit Feedback / Report Bug"):
 if scan_btn:
     try:
         # Strict Regex Input Sanitization & Rate-Limit Cap (Blocks XSS & API DoS)
-        sanitized_tickers = sanitize_peer_list(raw_basket_input, max_peers=MAX_BATCH_TICKERS)
+        sanitized_tickers: list[str] = []
+        skipped_log: list[dict] = []
+        for token in raw_basket_input.split(","):
+            if not token.strip():
+                continue
+            try:
+                ticker = sanitize_ticker(token)
+            except ValuationError:
+                skipped_log.append({"Ticker": "Invalid symbol", "Reason": "Invalid ticker format."})
+                continue
+            if ticker not in sanitized_tickers:
+                sanitized_tickers.append(ticker)
+            if len(sanitized_tickers) >= MAX_BATCH_TICKERS:
+                break
         if not sanitized_tickers:
             raise ValuationError("Please enter at least one valid stock ticker to scan.")
 
@@ -314,7 +327,6 @@ if scan_btn:
         macro["risk_free_rate"] = live_rf if (use_live_tnx and is_live) else base_rf
 
         results_rows: list[dict] = []
-        skipped_log: list[dict] = []
 
         progress = st.progress(0.0, text="Initializing sanitized batch scan...")
         total_count = len(sanitized_tickers)

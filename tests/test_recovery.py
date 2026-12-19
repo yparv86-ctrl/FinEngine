@@ -20,3 +20,33 @@ def test_recovery_lifecycle(case, monkeypatch):
     else:
         client.auth.sign_out.assert_called_once_with({"scope": "local"})
     assert client.auth.update_user.called == (case in ("success", "provider"))
+
+
+def test_recovery_clients_are_isolated_from_application_sessions(monkeypatch):
+    clients = [Mock(), Mock()]
+    create = Mock(side_effect=clients)
+    monkeypatch.setattr(db, "create_client", create)
+    monkeypatch.setattr(db, "_resolve_https_credentials", lambda: ("https://example.invalid", "mock"))
+    session = {"user": object(), "scoped_supabase_client": object()}
+    original = session.copy()
+    monkeypatch.setattr(db.st, "session_state", session)
+    for email, client in zip(("alpha@example.org", "beta@example.org"), clients):
+        assert db._complete_recovery(email, "123456", "Example123", "Example123") is None
+        client.auth.verify_otp.assert_called_once_with({"email": email, "token": "123456", "type": "recovery"})
+        client.auth.sign_out.assert_called_once_with({"scope": "local"})
+    assert session == original
+
+
+def test_reset_requests_remain_neutral_on_failure_and_lockout(monkeypatch, tmp_path):
+    limiter = db._RateLimiter(tmp_path / "limits")
+    client = Mock()
+    client.auth.reset_password_for_email.side_effect = RuntimeError()
+    monkeypatch.setattr(db, "_rate_limiter", lambda: limiter)
+    monkeypatch.setattr(db, "get_scoped_client", lambda: client)
+    notice = Mock()
+    monkeypatch.setattr(db.st, "info", notice)
+    for _ in range(4):
+        db._request_reset("alpha@example.org")
+    assert len(set(call.args for call in notice.call_args_list)) == 1
+    assert notice.call_count == 4
+    assert client.auth.reset_password_for_email.call_count == 3

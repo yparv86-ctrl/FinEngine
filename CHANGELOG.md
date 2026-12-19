@@ -7,7 +7,7 @@ Review of v1.0 (a4c4a6b): data_fetcher.clean_financials passed reported FCF or C
 - Completed email-code recovery with an isolated Supabase client. Cleared account-specific batch and purge state when authentication ends.
 - Moved audit insertion after completed report generation. Download and slider reruns preserve the valuation. Invalid basket symbols are isolated from valid peers.
 - Reclassified audit errors and missing control rows. Historical 7/7 results cannot certify current RLS. Live recovery, controlled cross-account API reads and hosted patch behavior remain unverified.
-- Pinned the ten direct runtime packages at the installed versions in `requirements.txt`. The test manifest adds pytest 9.2.0. Both Python 3.12.13 environments passed 83 tests and pip dependency checks.
+- Pinned the ten direct runtime packages at the installed versions in `requirements.txt`. The runtime constraints record the 69 resolved transitive packages. The test manifest adds pytest 9.2.0. Both Python 3.12.13 environments passed 83 tests and pip dependency checks.
 
 ## v1.0
 

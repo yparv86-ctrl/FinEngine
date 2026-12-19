@@ -58,7 +58,7 @@ The recipient opens the app link and submits the account email, code and confirm
 
 ## Local setup
 
-Use Python 3.12 from the repository root. The runtime manifest pins the ten direct dependencies. The test manifest adds the tested pytest version.
+Use Python 3.12 from the repository root. The runtime manifest pins the ten direct dependencies. The constraints file records the 69 transitive runtime versions resolved on the tested host. Platform-specific dependencies selected only on Linux still require a Cloud build check. The test manifest adds the tested pytest version.
 
 ```bash
 python3.12 -m venv venv

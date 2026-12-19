@@ -50,3 +50,26 @@ def test_reset_requests_remain_neutral_on_failure_and_lockout(monkeypatch, tmp_p
     assert len(set(call.args for call in notice.call_args_list)) == 1
     assert notice.call_count == 4
     assert client.auth.reset_password_for_email.call_count == 3
+
+
+def test_sign_in_logout_and_recovery_gate(monkeypatch, tmp_path):
+    from streamlit.testing.v1 import AppTest
+
+    client = Mock()
+    client.auth.sign_in_with_password.return_value.user.email = "alpha@example.org"
+    monkeypatch.setattr(db, "get_scoped_client", lambda: client)
+    monkeypatch.setattr(db, "_rate_limiter", lambda: db._RateLimiter(tmp_path / "limits"))
+    app = AppTest.from_string("from finenginepy.db import require_auth\nimport streamlit as st\nrequire_auth()\nst.success('Terminal open')").run()
+    app.text_input(key="login_email").set_value("alpha@example.org")
+    app.text_input(key="login_password").set_value("Example123")
+    app.button(key="login_btn").click().run()
+    assert app.success[0].value == "Terminal open"
+    app.session_state["screener_results_df"] = "previous account"
+    app.sidebar.button[0].click().run()
+    client.auth.sign_out.assert_called_once()
+    assert "screener_results_df" not in app.session_state
+    assert not app.success
+    app.query_params["recover"] = "1"
+    app.run()
+    assert app.session_state["recovering"] and not app.query_params
+    assert not app.success

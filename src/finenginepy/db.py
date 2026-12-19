@@ -178,6 +178,12 @@ def init_db():
     _resolve_https_credentials()
 
 
+def _clear_account_state():
+    for key in ("user", "supabase_session", "scoped_supabase_client", "valuation_active",
+                "screener_results_df", "screener_skipped", "screener_rf_label", "confirm_purge_ledger"):
+        st.session_state.pop(key, None)
+
+
 def _get_authed_table():
     """
     Binds the current user's cryptographically signed JWT access token to their
@@ -204,8 +210,7 @@ def _get_authed_table():
             if refreshed.user:
                 st.session_state["user"] = refreshed.user
         except Exception:
-            for key in ("user", "supabase_session", "scoped_supabase_client", "valuation_active"):
-                st.session_state.pop(key, None)
+            _clear_account_state()
             st.warning("Your session expired. Please sign in again.")
             st.stop()
 
@@ -259,8 +264,7 @@ def _complete_recovery(email, code, password, confirmation):
 def _recovery_gate():
     if st.query_params.get("recover") == "1":
         st.query_params.clear()
-        for key in ("user", "supabase_session", "scoped_supabase_client", "valuation_active"):
-            st.session_state.pop(key, None)
+        _clear_account_state()
         st.session_state["recovering"] = True
     if not st.session_state.get("recovering"):
         return
@@ -376,8 +380,7 @@ def require_auth():
             client.auth.sign_out()
         except Exception:
             pass
-        for key in ("user", "supabase_session", "scoped_supabase_client", "valuation_active"):
-            st.session_state.pop(key, None)
+        _clear_account_state()
         st.rerun()
     st.sidebar.divider()
 

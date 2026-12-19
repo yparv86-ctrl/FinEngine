@@ -212,8 +212,6 @@ require_auth()
 # --- Session State Initialization ---
 if "valuation_active" not in st.session_state:
     st.session_state["valuation_active"] = False
-if "should_log_audit" not in st.session_state:
-    st.session_state["should_log_audit"] = False
 
 # --- Sidebar: Controls ---
 st.sidebar.header("Model Controls")
@@ -274,7 +272,6 @@ with st.sidebar.expander("Submit Feedback / Report Bug"):
 
 if run_btn:
     st.session_state["valuation_active"] = True
-    st.session_state["should_log_audit"] = True
 
 if st.session_state["valuation_active"] and raw_ticker_input:
     try:
@@ -349,11 +346,6 @@ if st.session_state["valuation_active"] and raw_ticker_input:
                 </div>
                 <div class="model-pill"><span class="status-dot"></span>Active Route: {badge_text}</div>
             """, unsafe_allow_html=True)
-
-            # Only log to Supabase when the user explicitly clicks "Run Intrinsic Valuation"
-            if st.session_state.get("should_log_audit", False):
-                log_valuation(ticker_input, model_route, current_price, intrinsic_val, cost_of_capital)
-                st.session_state["should_log_audit"] = False
 
         # --- Top KPIs ---
         col1, col2, col3, col4 = st.columns(4)
@@ -754,6 +746,9 @@ if st.session_state["valuation_active"] and raw_ticker_input:
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
             )
+
+        if run_btn:
+            log_valuation(ticker_input, model_route, current_price, intrinsic_val, cost_of_capital)
 
     except ValuationError as ve:
         st.error(str(ve))

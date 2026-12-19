@@ -112,7 +112,7 @@ def _request_reset(email: str) -> None:
         return
     if _rate_limiter().allow_reset(email):
         try:
-            get_scoped_client().auth.reset_password_for_email(email)
+            get_scoped_client().auth.reset_password_for_email(email, {"redirect_to": RECOVERY_URL})
         except Exception:
             print("[Auth Debug] Password reset request failed.")
     st.info("If an account exists for that email, a password reset link has been sent.")
@@ -226,11 +226,72 @@ def _validate_password_strength(password: str) -> str | None:
     return None
 
 
+RECOVERY_URL = "https://finengine-6o7kmaiw25m3fyj3xxohtk.streamlit.app/?recover=1"
+
+
+def _complete_recovery(email, code, password, confirmation):
+    if not EMAIL_REGEX.fullmatch(email) or not code.isascii() or not code.isdigit():
+        return "Enter the email address and recovery code from your message."
+    if password != confirmation:
+        return "The passwords do not match."
+    problem = _validate_password_strength(password)
+    if problem:
+        return problem
+    # This client exists only for one submission. Never promote its session to the UI.
+    client = None
+    try:
+        client = create_client(*_resolve_https_credentials())
+        response = client.auth.verify_otp({"email": email, "token": code, "type": "recovery"})
+        if not response.session or not response.user:
+            return "The recovery code is invalid or expired. Request a new message."
+        client.auth.update_user({"password": password})
+    except Exception:
+        return "Password recovery could not be completed. Request a new message."
+    finally:
+        if client is not None:
+            try:
+                client.auth.sign_out({"scope": "local"})
+            except Exception:
+                pass
+    return None
+
+
+def _recovery_gate():
+    if st.query_params.get("recover") == "1":
+        st.query_params.clear()
+        for key in ("user", "supabase_session", "scoped_supabase_client", "valuation_active"):
+            st.session_state.pop(key, None)
+        st.session_state["recovering"] = True
+    if not st.session_state.get("recovering"):
+        return
+    with st.form("recover_password", clear_on_submit=True):
+        st.subheader("Choose a new password")
+        email = st.text_input("Account email").strip()
+        code = st.text_input("Recovery code", type="password")
+        password = st.text_input("New password", type="password")
+        confirm = st.text_input("Confirm new password", type="password")
+        if st.form_submit_button("Update password"):
+            error = _complete_recovery(email, code, password, confirm)
+            if error:
+                st.error(error)
+            else:
+                st.session_state.pop("recovering", None)
+                st.session_state["recovery_complete"] = True
+                st.rerun()
+    if st.button("Return to sign in"):
+        st.session_state.pop("recovering", None)
+        st.rerun()
+    st.stop()
+
+
 def require_auth():
     """
     Server-side authentication gate with brute-force throttling, JWT verification,
     and an institutional glassmorphic login portal.
     """
+    _recovery_gate()
+    if st.session_state.pop("recovery_complete", False):
+        st.success("Password updated. Sign in with your new password.")
     user = st.session_state.get("user")
     session = st.session_state.get("supabase_session")
 

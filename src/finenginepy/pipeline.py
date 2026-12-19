@@ -123,7 +123,7 @@ def generate_pdf_bytes(
     c.setFont("Helvetica-Bold", 8)
     c.drawString(45, 62, "METHODOLOGY & GOVERNANCE DISCLOSURE")
     c.setFont("Helvetica", 7.5)
-    c.drawString(45, 48, "Intrinsic valuation computed via automated 3-Stage Discounted Cash Flow (DCF) or Dividend Discount Model (DDM) routing.")
+    c.drawString(45, 48, "DCF discounts FCFF at WACC (minimum terminal growth + 1%). DDM discounts dividends at cost of equity.")
     c.drawString(45, 36, "For institutional research and informational purposes only. Does not constitute investment advice or a solicitation to trade.")
 
     c.save()
@@ -249,7 +249,7 @@ def generate_pdf_report(
     c.drawString(
         45,
         48,
-        "Intrinsic valuation computed via automated 3-Stage Discounted Cash Flow (DCF) or Dividend Discount Model (DDM) routing.",
+        "DCF discounts FCFF at WACC (minimum terminal growth + 1%). DDM discounts dividends at cost of equity.",
     )
     c.drawString(
         45,
@@ -375,7 +375,7 @@ def generate_excel_workbook(
             ("Active Valuation Engine", model_label, "Automated Guardrail Routing", "@"),
             ("Current Market Price ($)", float(current_price), "Real-Time Market Quote", "$#,##0.00"),
             ("Base Intrinsic Value ($)", float(intrinsic_val), "Present Value of Discounted Cash Flows", "$#,##0.00"),
-            ("Discount Rate (WACC / Ke)", float(cost_of_capital), "Risk-Adjusted Cost of Capital", "0.00%"),
+            ("Discount Rate (WACC / Ke)", float(cost_of_capital), "DCF: applied WACC (floor = terminal growth + 1%). DDM: cost of equity.", "0.00%"),
             ("Implied Intrinsic Spread (%)", "=(B8-B7)/B7", "Live Formula: (Intrinsic - Market) / Market", "+0.00%;-0.00%;0.00%"),
             ("Institutional Verdict", '=IF(B8>B7,"UNDERVALUED (BUY)","OVERVALUED (SELL)")', "Dynamic Valuation Signal", "@"),
         ]
@@ -670,6 +670,7 @@ def run_pipeline(ticker_symbol: str):
             print(f"\n[x] WACC calculation failed for {ticker}.\n")
             return
         wacc, mkt_cap, debt = wacc_res
+        wacc = max(wacc, 0.025 + 0.01)
         dcf_res = run_dcf_valuation(clean_data, info, macro, wacc, mkt_cap, debt)
         intrinsic_val = float(dcf_res[0]) if isinstance(dcf_res, tuple) else float(dcf_res)
 

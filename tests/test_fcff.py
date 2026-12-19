@@ -18,3 +18,19 @@ def test_unlevered_cash_flow_and_bridge(interest, cash, debt):
     missing = clean_financials(inc, None, cf.drop("Change In Working Capital"), .2)
     with pytest.raises(ValuationError):
         run_dcf_valuation(missing, {}, {}, .1, 0, debt)
+
+@pytest.mark.parametrize("operating_interest,expected", [(10,68), (0,60), (None,None)])
+def test_cfo_reconciliation_requires_classified_interest(operating_interest,expected):
+    rows = {"Operating Cash Flow":80,"Capital Expenditure":-20}
+    if operating_interest is not None:
+        rows["Interest Paid In Operating Activities"] = operating_interest
+    result = clean_financials(pd.DataFrame({2025:{"Revenue":100}}),None,pd.DataFrame({2025:rows}),.2)
+    if expected is None:
+        assert pd.isna(result["FCFF"].iloc[-1])
+    else:
+        assert result["FCFF"].iloc[-1] == expected
+
+@pytest.mark.parametrize("baseline,shares", [(0,1),(-10,1),(100,0),(100,float("nan"))])
+def test_invalid_base_or_shares(baseline,shares):
+    with pytest.raises(ValuationError):
+        run_dcf_valuation(pd.DataFrame({"FCFF":[baseline]}),{"sharesOutstanding":shares,"totalCash":0},{},.09,0,0)

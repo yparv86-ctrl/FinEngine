@@ -49,7 +49,7 @@ def clean_financials(inc, bal, cf, normalized_tax_rate=0.21):
     if fcf is None and cf_ops is not None and capex is not None:
         fcf = cf_ops - capex.abs()
 
-    # Impute missing line items with 0 if absent
+    # Preserve missing statement inputs in the normalized history.
     dates = inc.columns if inc is not None and not inc.empty else cf.columns
     
     clean_dict = {
@@ -67,14 +67,19 @@ def clean_financials(inc, bal, cf, normalized_tax_rate=0.21):
     clean_dict["FCFF"] = float("nan")
     if all(row is not None for row in (ebit, depreciation, capex, wc_adjustment)):
         clean_dict["FCFF"] = ebit * (1 - normalized_tax_rate) + depreciation - capex.abs() + wc_adjustment
+    # Some sources explicitly identify the operating portion of cash interest.
+    # A disclosed zero is usable. Total interest expense alone is insufficient.
+    op_interest = extract_row(cf, ["Interest Paid In Operating Activities"])
+    if op_interest is not None and cf_ops is not None and capex is not None:
+        alternate = cf_ops + op_interest.abs() * (1 - normalized_tax_rate) - capex.abs()
+        primary = pd.Series(clean_dict["FCFF"], index=dates)
+        clean_dict["FCFF"] = primary.combine_first(alternate)
     clean_df = pd.DataFrame(clean_dict).sort_index()
 
     # Calculate Invested Capital (Total Debt + Total Equity - Cash)
-    if equity is not None and debt is not None:
-        bal_dates = bal.columns
-        cash_series = cash if cash is not None else pd.Series(0, index=bal_dates)
-        invested_cap = (debt + equity - cash_series).sort_index()
-        clean_df["Invested Capital"] = invested_cap.reindex(clean_df.index).bfill().ffill()
+    if equity is not None and debt is not None and cash is not None:
+        invested_cap = (debt + equity - cash).sort_index()
+        clean_df["Invested Capital"] = invested_cap.reindex(clean_df.index)
     else:
         clean_df["Invested Capital"] = None
 

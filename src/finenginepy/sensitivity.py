@@ -15,7 +15,7 @@ def build_sensitivity_matrix(clean_data, info, base_wacc, base_g=0.025, forecast
         col_name = f"g = {g * 100:.2f}%"
         matrix[col_name] = []
         for w in wacc_range:
-            price = run_dcf_valuation(clean_data, info, {}, w, 0, info.get("totalDebt") or 0,
+            price = run_dcf_valuation(clean_data, info, {}, w, 0, info.get("totalDebt"),
                                       short_term_growth, g)
             assert isinstance(price, float)
             matrix[col_name].append(round(price, 2))
@@ -75,8 +75,8 @@ if __name__ == "__main__":
     from finenginepy.dcf_model import load_macro_assumptions, calculate_wacc
     
     inc, bal, cf, info = fetch_raw_data("AAPL")
-    clean_data = clean_financials(inc, bal, cf)
     macro = load_macro_assumptions()
+    clean_data = clean_financials(inc, bal, cf, macro['default_tax_rate'])
     wacc, _, _ = calculate_wacc(info, macro)
     
     grid = build_sensitivity_matrix(clean_data, info, wacc)

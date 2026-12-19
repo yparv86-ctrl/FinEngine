@@ -1,3 +1,6 @@
+from math import isfinite
+
+from finenginepy.guards import ValuationError
 import pandas as pd
 import yaml
 
@@ -13,7 +16,11 @@ def get_wacc_breakdown(info: dict, macro: dict) -> dict:
     CAPM Cost of Equity, Cost of Debt, and Capital Structure components.
     """
     market_cap = float(info.get("marketCap") or 0.0)
-    total_debt = float(info.get("totalDebt") or 0.0)
+    if info.get("totalDebt") is None or not isfinite(market_cap) or market_cap <= 0:
+        raise ValuationError("Market capitalization and reported debt are required for WACC.")
+    total_debt = float(info["totalDebt"])
+    if not isfinite(total_debt) or total_debt < 0:
+        raise ValuationError("Invalid reported debt.")
 
     total_capital = market_cap + total_debt
     weight_equity = market_cap / total_capital if total_capital > 0 else 1.0
@@ -77,8 +84,6 @@ def run_dcf_valuation(
 
     safe_wacc = max(float(wacc), float(perpetual_growth_rate) + 0.01)
 
-    from math import isfinite
-    from finenginepy.guards import ValuationError
     if clean_data.empty or "FCFF" not in clean_data:
         raise ValuationError("Missing reconciled FCFF.")
     latest_fcf = float(clean_data["FCFF"].iloc[-1])
@@ -139,8 +144,12 @@ def run_dcf_valuation(
 
     # Enterprise-to-Equity Bridge
     enterprise_value = pv_of_fcf + pv_of_terminal_value
-    total_cash = float(info.get("totalCash") or 0.0)
-    total_debt_val = float(total_debt or 0.0)
+    if info.get("totalCash") is None or total_debt is None:
+        raise ValuationError("Reported cash and debt are required for the equity bridge.")
+    total_cash = float(info["totalCash"])
+    total_debt_val = float(total_debt)
+    if not all(isfinite(value) and value >= 0 for value in (total_cash, total_debt_val)):
+        raise ValuationError("Invalid cash or debt in equity bridge.")
     equity_value = enterprise_value + total_cash - total_debt_val
 
 

@@ -646,7 +646,7 @@ def run_pipeline(ticker_symbol: str):
         print(f"\n[x] Could not fetch market data for {ticker}.\n")
         return
     inc, bal, cf, info = fetched
-    clean_data = clean_financials(inc, bal, cf)
+    clean_data = clean_financials(inc, bal, cf, load_macro_assumptions()["default_tax_rate"])
 
     try:
         model_route = validate_company(info, clean_data)

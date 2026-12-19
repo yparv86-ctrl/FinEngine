@@ -49,7 +49,7 @@ def load_and_cache_data(ticker: str) -> tuple[dict, pd.DataFrame]:
     if fetched is None:
         raise ValueError(f"Could not fetch market data for {ticker}.")
     inc, bal, cf, info = fetched
-    clean_data = clean_financials(inc, bal, cf)
+    clean_data = clean_financials(inc, bal, cf, load_macro_assumptions()["default_tax_rate"])
     return info, clean_data
 
 
@@ -337,6 +337,8 @@ if st.session_state["valuation_active"] and raw_ticker_input:
                 )
                 if isinstance(dcf_res, tuple):
                     intrinsic_val, projection_df, ev_bridge = dcf_res
+                    cost_of_capital = ev_bridge["effective_wacc"]
+                    st.caption("DCF uses reconciled FCFF and a WACC floor of terminal growth plus 1 percentage point.")
                 else:
                     intrinsic_val = float(dcf_res)
 

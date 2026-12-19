@@ -44,12 +44,12 @@ def test_peer_cap_counts_distinct_normalized_symbols():
 ])
 def test_company_halts(metadata, fcf, reason):
     with pytest.raises(ValuationError, match=reason):
-        validate_company({"sharesOutstanding": 10, **metadata}, pd.DataFrame({"Free Cash Flow": [12, fcf]}))
+        validate_company({"sharesOutstanding": 10, **metadata}, pd.DataFrame({"FCFF": [12, fcf]}))
 
 
 def test_null_metadata():
     info = {"sector": None, "industry": None, "sharesOutstanding": 10}
-    assert validate_company(info, pd.DataFrame({"Free Cash Flow": [12]})) == "DCF"
+    assert validate_company(info, pd.DataFrame({"FCFF": [12]})) == "DCF"
 
 
 def test_wacc_weights_and_capm():
@@ -64,7 +64,7 @@ def test_wacc_weights_and_capm():
 
 def _dcf(**kwargs):
     return run_dcf_valuation(
-        clean_data=pd.DataFrame({"Free Cash Flow": [90e6, 100e6]}),
+        clean_data=pd.DataFrame({"FCFF": [90e6, 100e6]}),
         info={"totalCash": 50e6, "sharesOutstanding": 10e6},
         macro={}, market_cap=800e6, total_debt=200e6, **kwargs,
     )

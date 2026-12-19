@@ -69,7 +69,7 @@ def load_and_cache_ticker(ticker: str) -> tuple[dict, pd.DataFrame]:
     if fetched is None:
         raise ValuationError(f"Market data feed unavailable for {ticker}.")
     inc, bal, cf, info = fetched
-    clean_data = clean_financials(inc, bal, cf)
+    clean_data = clean_financials(inc, bal, cf, load_macro_assumptions()["default_tax_rate"])
     return info, clean_data
 
 
@@ -350,6 +350,7 @@ if scan_btn:
                     if wacc_res is None:
                         raise ValuationError("WACC calculation failed.")
                     discount_rate, mkt_cap, debt = wacc_res
+                    discount_rate = max(discount_rate, terminal_growth + 0.01)
                     dcf_res = run_dcf_valuation(
                         clean_data,
                         info,

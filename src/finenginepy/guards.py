@@ -90,15 +90,15 @@ def validate_company(info: dict, clean_data: pd.DataFrame) -> str:
         return "DDM"
 
     # ROUTE 2: Standard Operating Companies -> 3-Stage DCF
-    if clean_data is None or clean_data.empty or "Free Cash Flow" not in clean_data.columns:
+    if clean_data is None or clean_data.empty or "FCFF" not in clean_data.columns:
         raise ValuationError(
             "Valuation Halted: No historical Free Cash Flow statement records could be extracted for DCF."
         )
 
-    valid_fcf = clean_data["Free Cash Flow"].dropna()
+    valid_fcf = clean_data["FCFF"].tail(1).dropna()
     if valid_fcf.empty:
         raise ValuationError(
-            "Valuation Halted: Historical Free Cash Flow series is empty."
+            "Valuation Halted: Latest FCFF cannot be reconciled from the available statements."
         )
 
     latest_fcf = float(valid_fcf.iloc[-1])

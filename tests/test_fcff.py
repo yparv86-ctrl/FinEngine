@@ -1,0 +1,20 @@
+import pandas as pd
+import pytest
+from finenginepy.data_fetcher import clean_financials
+from finenginepy.dcf_model import run_dcf_valuation
+from finenginepy.guards import ValuationError
+
+@pytest.mark.parametrize("interest", [0, 10, None])
+@pytest.mark.parametrize("cash,debt", [(0, 0), (0, 200), (200, 10)])
+def test_unlevered_cash_flow_and_bridge(interest, cash, debt):
+    inc = pd.DataFrame({2025: {"EBIT": 100, "Interest Expense": interest}})
+    cf = pd.DataFrame({2025: {"Free Cash Flow": 60, "Capital Expenditure": -20,
+                              "Depreciation And Amortization": 12, "Change In Working Capital": -4}})
+    data = clean_financials(inc, None, cf, .2)
+    assert data["FCFF"].iloc[0] == 68
+    assert data["Reported FCF"].iloc[0] == 60
+    price = run_dcf_valuation(data, {"sharesOutstanding": 10, "totalCash": cash}, {}, .1, 0, debt, 0, 0)
+    assert price == pytest.approx((680 + cash - debt) / 10)
+    missing = clean_financials(inc, None, cf.drop("Change In Working Capital"), .2)
+    with pytest.raises(ValuationError):
+        run_dcf_valuation(missing, {}, {}, .1, 0, debt)

@@ -34,7 +34,7 @@ def run_monte_carlo_simulation(
     g_term_sim = rng.normal(loc=base_terminal_growth, scale=0.0035, size=n_simulations)
 
     g_term_sim = np.clip(g_term_sim, 0.005, 0.045)
-    r_sim = np.maximum(r_sim, g_term_sim + 0.015)
+    r_sim = np.maximum(r_sim, g_term_sim + 0.01)
 
     def _unit_present_value(r, g1, g_term):
         pv_total = np.zeros_like(r, dtype=float)
@@ -62,7 +62,7 @@ def run_monte_carlo_simulation(
         sim_eq = sim_ev + float(total_cash) - float(total_debt)
         simulated_values = sim_eq / float(shares_outstanding)
     else:
-        base_r_safe = max(base_discount_rate, base_terminal_growth + 0.015)
+        base_r_safe = max(base_discount_rate, base_terminal_growth + 0.01)
         base_unit_pv = float(
             _unit_present_value(
                 np.array([base_r_safe]),

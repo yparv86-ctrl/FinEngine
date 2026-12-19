@@ -77,8 +77,16 @@ def run_dcf_valuation(
 
     safe_wacc = max(float(wacc), float(perpetual_growth_rate) + 0.01)
 
-    fcf_series = clean_data["Free Cash Flow"].dropna()
-    latest_fcf = float(fcf_series.iloc[-1])
+    from math import isfinite
+    from finenginepy.guards import ValuationError
+    if clean_data.empty or "FCFF" not in clean_data:
+        raise ValuationError("Missing reconciled FCFF.")
+    latest_fcf = float(clean_data["FCFF"].iloc[-1])
+    shares_outstanding = float(info.get("sharesOutstanding") or 0)
+    if not isfinite(latest_fcf) or latest_fcf <= 0:
+        raise ValuationError("Latest FCFF must be finite and positive.")
+    if not isfinite(shares_outstanding) or shares_outstanding <= 0:
+        raise ValuationError("Positive finite shares outstanding required.")
 
     schedule_rows = []
     projected_fcf = []
@@ -135,7 +143,7 @@ def run_dcf_valuation(
     total_debt_val = float(total_debt or 0.0)
     equity_value = enterprise_value + total_cash - total_debt_val
 
-    shares_outstanding = float(info.get("sharesOutstanding") or 1.0)
+
     intrinsic_value_per_share = float(equity_value / shares_outstanding)
 
     if not return_details:
@@ -144,6 +152,7 @@ def run_dcf_valuation(
     projection_df = pd.DataFrame(schedule_rows)
     ev_bridge = {
         "base_fcf": latest_fcf,
+        "effective_wacc": safe_wacc,
         "pv_10yr_fcf": pv_of_fcf,
         "terminal_fcf_y11": terminal_fcf_y11,
         "undiscounted_terminal_value": terminal_value,

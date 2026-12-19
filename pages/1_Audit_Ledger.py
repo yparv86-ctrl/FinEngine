@@ -1,5 +1,6 @@
 from datetime import datetime
 import sys
+from urllib.parse import urlencode
 
 sys.path.append("src")
 
@@ -106,6 +107,24 @@ st.markdown("""
 
 # Server-Side Authentication Gate
 require_auth()
+
+
+with st.sidebar.expander("Submit Feedback / Report Bug"):
+    st.caption("GitHub issues are public. Leave out credentials, account details and portfolio data.")
+    try:
+        # Only fixed, bounded values enter the URL. Users write their report on GitHub.
+        report_type = st.radio("Report type", ("Feedback", "Bug report"), horizontal=True)
+        template = (
+            "Steps to reproduce\n\nExpected result\n\nActual result"
+            if report_type == "Bug report" else "What would you like to improve and why?"
+        )
+        query = urlencode({"title": f"[{report_type}] Audit Ledger — ", "body": template})
+        st.link_button(
+            "Draft on GitHub", f"https://github.com/yparv86-ctrl/FinEngine/issues/new?{query}",
+            type="primary", use_container_width=True,
+        )
+    except Exception:
+        st.markdown("[Open GitHub Issues](https://github.com/yparv86-ctrl/FinEngine/issues)")
 
 if "confirm_purge_ledger" not in st.session_state:
     st.session_state["confirm_purge_ledger"] = False

@@ -1,12 +1,135 @@
 import re
 import time
+import hashlib
+import secrets
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 import pandas as pd
 import streamlit as st
 from supabase import Client, create_client
 
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 MAX_LOGIN_ATTEMPTS = 5
-LOCKOUT_SECONDS = 30
+LOCKOUT_SECONDS = 300
+RESET_WINDOW = 900
+MAX_TRACKED_EMAILS = 10_000
+
+
+class _RateLimiter:
+    """Share short-lived reservations between workers on one host."""
+
+    def __init__(self, path=None, clock=time.time):
+        self.path = path or Path.home() / ".finengine" / "attempts.sqlite3"
+        self.clock = clock
+
+    def _update(self, email, action, token=None, success=False):
+        key = hashlib.sha256(email.strip().lower().encode()).hexdigest()
+        try:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with closing(sqlite3.connect(self.path, timeout=2)) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute("""CREATE TABLE IF NOT EXISTS attempts (
+                    account TEXT, kind TEXT, expires REAL, token TEXT, pending INTEGER,
+                    PRIMARY KEY(account, kind, token))""")
+                conn.execute("CREATE INDEX IF NOT EXISTS expiry ON attempts(expires)")
+                now = self.clock()
+                conn.execute("DELETE FROM attempts WHERE expires <= ?", (now,))
+                if action == "finish":
+                    if success:
+                        conn.execute("""DELETE FROM attempts WHERE account=? AND kind='login'
+                            AND EXISTS (SELECT 1 FROM attempts WHERE account=?
+                            AND kind='login' AND token=?)""", (key, key, token))
+                    else:
+                        conn.execute("""UPDATE attempts SET pending=0, expires=? WHERE account=?
+                            AND kind='login' AND EXISTS (SELECT 1 FROM attempts WHERE account=?
+                            AND kind='login' AND token=? AND pending=1)""",
+                            (now + LOCKOUT_SECONDS, key, key, token))
+                    return True
+
+                count, pending = conn.execute("SELECT count(*), max(pending) FROM attempts WHERE account=? AND kind=?",
+                                     (key, action)).fetchone()
+                login = action == "login"
+                limit = MAX_LOGIN_ATTEMPTS if login else 3
+                if pending or count >= limit:
+                    return None
+                if not count and conn.execute(
+                    "SELECT count(DISTINCT account) FROM attempts WHERE kind=?", (action,)
+                ).fetchone()[0] >= MAX_TRACKED_EMAILS:
+                    return None
+                # Reserve before HTTP so concurrent requests cannot exceed the cap.
+                token = secrets.token_hex(16)
+                expires = now + (LOCKOUT_SECONDS if login else RESET_WINDOW)
+                conn.execute("INSERT INTO attempts VALUES (?,?,?,?,?)", (key, action, expires, token, int(login)))
+                return token
+        except (OSError, sqlite3.Error):
+            print("[Auth] Rate limiter storage unavailable.")
+            return None
+
+    def begin_login(self, email):
+        return self._update(email, "login")
+
+    def finish_login(self, email, token, success):
+        self._update(email, "finish", token, success)
+
+    def allow_reset(self, email):
+        return bool(self._update(email, "reset"))
+
+
+@st.cache_resource
+def _rate_limiter() -> _RateLimiter:
+    return _RateLimiter()
+
+
+def _sign_in(email: str, password: str) -> None:
+    limiter = _rate_limiter()
+    token = limiter.begin_login(email)
+    if not token:
+        st.error("Sign-in temporarily unavailable. Please try again in five minutes.")
+        return
+
+    success = False
+    try:
+        response = get_scoped_client().auth.sign_in_with_password({"email": email, "password": password})
+        if response.user and response.session and response.session.access_token:
+            st.session_state["user"] = response.user
+            st.session_state["supabase_session"] = response.session
+            success = True
+    except Exception:
+        pass
+    finally:
+        limiter.finish_login(email, token, success)
+
+    if success:
+        st.rerun()
+    else:
+        st.error("Sign-in failed. Check your email and password and try again.")
+
+
+def _request_reset(email: str) -> None:
+    if not EMAIL_REGEX.fullmatch(email):
+        st.warning("Please enter a valid email address format.")
+        return
+    if _rate_limiter().allow_reset(email):
+        try:
+            get_scoped_client().auth.reset_password_for_email(email)
+        except Exception:
+            print("[Auth Debug] Password reset request failed.")
+    st.info("If an account exists for that email, a password reset link has been sent.")
+
+
+def _signup_error(exc: Exception) -> str:
+    detail = f"{getattr(exc, 'code', '')} {getattr(exc, 'status', '')} {exc}".lower().replace("_", " ")
+    if any(term in detail for term in ("429", "rate limit", "too many requests")):
+        return "Too many registration requests. Please try again later."
+    if any(term in detail for term in ("already registered", "already exists", "email exists")):
+        return "This email is already registered. Please sign in or reset your password."
+    if any(term in detail for term in (
+        "paused", "unreachable", "connect", "timeout", "timed out", "name or service",
+        "nodename", "unavailable", "502", "503", "504",
+    )):
+        return "The registration service is temporarily unavailable. Please try again later."
+    return "Account registration could not be completed. Please try again later."
 
 
 def _resolve_https_credentials() -> tuple[str, str]:
@@ -66,6 +189,26 @@ def _get_authed_table():
         raise PermissionError("Unauthorized: Active JWT session token is required.")
 
     client = get_scoped_client()
+    expires_at = getattr(session, "expires_at", None)
+    if expires_at is not None and expires_at <= time.time() + 60:
+        try:
+            refresh_token = getattr(session, "refresh_token", None)
+            if not refresh_token:
+                raise ValueError("Missing refresh token")
+            refreshed = client.auth.refresh_session(refresh_token)
+            updated = refreshed.session
+            if not updated or not updated.access_token:
+                raise ValueError("Missing refreshed session")
+            access_token = updated.access_token
+            st.session_state["supabase_session"] = updated
+            if refreshed.user:
+                st.session_state["user"] = refreshed.user
+        except Exception:
+            for key in ("user", "supabase_session", "scoped_supabase_client", "valuation_active"):
+                st.session_state.pop(key, None)
+            st.warning("Your session expired. Please sign in again.")
+            st.stop()
+
     client.postgrest.auth(access_token)
     return client.table("audit_ledger")
 
@@ -88,11 +231,6 @@ def require_auth():
     Server-side authentication gate with brute-force throttling, JWT verification,
     and an institutional glassmorphic login portal.
     """
-    if "failed_login_count" not in st.session_state:
-        st.session_state["failed_login_count"] = 0
-    if "lockout_until" not in st.session_state:
-        st.session_state["lockout_until"] = 0.0
-
     user = st.session_state.get("user")
     session = st.session_state.get("supabase_session")
 
@@ -118,46 +256,21 @@ def require_auth():
                 auth_mode = st.tabs(["Sign In", "Create Account"])
 
                 with auth_mode[0]:
-                    email = st.text_input("Work Email", key="login_email", placeholder="analyst@firm.com").strip()
+                    email = st.text_input("Work Email", key="login_email", max_chars=254, placeholder="analyst@firm.com").strip()
                     password = st.text_input("Password", type="password", key="login_password")
 
-                    now = time.time()
-                    remaining_lock = int(st.session_state["lockout_until"] - now)
-
-                    if remaining_lock > 0:
-                        st.error(
-                            f"Security Lockout: Too many failed attempts. Please wait {remaining_lock}s before retrying."
-                        )
-                    elif st.button("Sign In to Terminal", type="primary", use_container_width=True, key="login_btn"):
+                    if st.button("Sign In to Terminal", type="primary", use_container_width=True, key="login_btn"):
                         if not email or not password:
                             st.warning("Please enter both your email address and password.")
                         elif not EMAIL_REGEX.match(email):
                             st.warning("Please enter a valid email address format.")
                         else:
-                            try:
-                                client = get_scoped_client()
-                                res = client.auth.sign_in_with_password({"email": email, "password": password})
-                                if res and res.user and res.session:
-                                    st.session_state["failed_login_count"] = 0
-                                    st.session_state["lockout_until"] = 0.0
-                                    st.session_state["user"] = res.user
-                                    st.session_state["supabase_session"] = res.session
-                                    st.rerun()
-                                else:
-                                    raise ValueError("Invalid session response")
-                            except Exception:
-                                st.session_state["failed_login_count"] += 1
-                                attempts_left = MAX_LOGIN_ATTEMPTS - st.session_state["failed_login_count"]
-                                if attempts_left <= 0:
-                                    st.session_state["lockout_until"] = time.time() + LOCKOUT_SECONDS
-                                    st.session_state["failed_login_count"] = 0
-                                    st.error(
-                                        f"Maximum login attempts exceeded. Terminal locked for {LOCKOUT_SECONDS} seconds."
-                                    )
-                                else:
-                                    st.error(
-                                        f"Authentication failed: Invalid email or password ({attempts_left} attempts remaining)."
-                                    )
+                            _sign_in(email, password)
+
+                    with st.expander("Forgot Password?"):
+                        reset_email = st.text_input("Email address", key="reset_email", max_chars=254).strip()
+                        if st.button("Send password reset link", key="reset_btn"):
+                            _request_reset(reset_email)
 
                 with auth_mode[1]:
                     new_email = st.text_input("Work Email", key="signup_email", placeholder="analyst@firm.com").strip()
@@ -186,25 +299,11 @@ def require_auth():
                                     else:
                                         st.success("Account registered. Switch to the Sign In tab to authenticate.")
                                 except Exception as exc:
-                                    err_msg = str(exc).lower()
-                                    print(f"[Auth Debug] Sign-up error: {exc}")
-                                    if "rate limit" in err_msg or "too many requests" in err_msg:
-                                        st.error(
-                                            "Registration temporarily rate-limited by Supabase email service. "
-                                            "Wait a few minutes or disable 'Confirm email' in Supabase Auth settings."
-                                        )
-                                    elif "already registered" in err_msg or "already exists" in err_msg:
-                                        st.error(
-                                            "This email is already registered. Switch to the Sign In tab to authenticate."
-                                        )
-                                    elif "connect" in err_msg or "timeout" in err_msg or "name or service" in err_msg:
-                                        st.error(
-                                            "Database unreachable. Verify your Supabase project is active (not paused)."
-                                        )
-                                    else:
-                                        st.error(
-                                            "Account registration could not be completed. Check your terminal logs for details."
-                                        )
+                                    message = _signup_error(exc)
+                                    print(f"[Auth Debug] Sign-up error: {message}")
+                                    st.error(message)
+
+                st.caption("For informational and educational research only — not investment advice.")
         st.stop()
 
     # Render logged-in user badge and sign-out control in the sidebar

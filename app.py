@@ -1,6 +1,7 @@
 import html
 from io import BytesIO
 import sys
+from urllib.parse import urlencode
 
 sys.path.append("src")
 
@@ -42,7 +43,7 @@ init_db()
 
 
 # --- Core Data Caching Pipeline ---
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600, max_entries=100)
 def load_and_cache_data(ticker: str) -> tuple[dict, pd.DataFrame]:
     fetched = fetch_raw_data(ticker)
     if fetched is None:
@@ -52,7 +53,7 @@ def load_and_cache_data(ticker: str) -> tuple[dict, pd.DataFrame]:
     return info, clean_data
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600, max_entries=100)
 def load_cached_comps(
     ticker: str,
     info: dict,
@@ -65,7 +66,7 @@ def load_cached_comps(
     return res
 
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=1800, max_entries=100)
 def fetch_live_treasury_yield(fallback_rate: float = 0.042) -> tuple[float, bool]:
     """Fetches the live 10-Year US Treasury Note yield (^TNX) via yfinance."""
     try:
@@ -252,6 +253,24 @@ custom_peers_input = st.sidebar.text_input(
 )
 
 run_btn = st.sidebar.button("Run Intrinsic Valuation", type="primary", use_container_width=True)
+
+
+with st.sidebar.expander("Submit Feedback / Report Bug"):
+    st.caption("GitHub issues are public. Leave out credentials, account details and portfolio data.")
+    try:
+        # Only fixed, bounded values enter the URL. Users write their report on GitHub.
+        report_type = st.radio("Report type", ("Feedback", "Bug report"), horizontal=True)
+        template = (
+            "Steps to reproduce\n\nExpected result\n\nActual result"
+            if report_type == "Bug report" else "What would you like to improve and why?"
+        )
+        query = urlencode({"title": f"[{report_type}] Valuation Terminal — ", "body": template})
+        st.link_button(
+            "Draft on GitHub", f"https://github.com/yparv86-ctrl/FinEngine/issues/new?{query}",
+            type="primary", use_container_width=True,
+        )
+    except Exception:
+        st.markdown("[Open GitHub Issues](https://github.com/yparv86-ctrl/FinEngine/issues)")
 
 if run_btn:
     st.session_state["valuation_active"] = True
@@ -444,14 +463,20 @@ if st.session_state["valuation_active"] and raw_ticker_input:
 
                 # --- Background Matplotlib Chart (Rendered In-Memory for PDF Export) ---
                 fig, ax = plt.subplots(figsize=(6, 3.2))
-                x = range(len(dates))
-                w = 0.35
-                ax.bar([i - w / 2 for i in x], plot_df['Revenue'] / 1e9, w, label="Revenue", color="#4B5563")
-                ax.bar([i + w / 2 for i in x], plot_df['Free Cash Flow'] / 1e9, w, label="Free Cash Flow", color="#F59E0B")
-                ax.set_ylabel("Billions (USD)")
-                ax.set_xticks(list(x))
-                ax.set_xticklabels(dates)
-                ax.legend()
+                try:
+                    x = range(len(dates))
+                    w = 0.35
+                    ax.bar([i - w / 2 for i in x], plot_df['Revenue'] / 1e9, w, label="Revenue", color="#4B5563")
+                    ax.bar([i + w / 2 for i in x], plot_df['Free Cash Flow'] / 1e9, w, label="Free Cash Flow", color="#F59E0B")
+                    ax.set_ylabel("Billions (USD)")
+                    ax.set_xticks(list(x))
+                    ax.set_xticklabels(dates)
+                    ax.legend()
+                    chart_buf = BytesIO()
+                    fig.savefig(chart_buf, format="png", dpi=200, bbox_inches="tight")
+                    chart_buf.seek(0)
+                finally:
+                    plt.close(fig)
 
                 # --- Interactive Plotly Chart (For Web UI) ---
                 fig_plotly = go.Figure()
@@ -690,9 +715,6 @@ if st.session_state["valuation_active"] and raw_ticker_input:
 
         # --- Bottom Section: Institutional Deliverables (100% In-Memory PDF & Excel) ---
         st.subheader("Institutional Deliverables")
-        chart_buf = BytesIO()
-        fig.savefig(chart_buf, format="png", dpi=200, bbox_inches="tight")
-        plt.close(fig)
 
         pdf_bytes = generate_pdf_bytes(
             ticker=ticker_input,
@@ -738,3 +760,8 @@ if st.session_state["valuation_active"] and raw_ticker_input:
             "Execution Error: Unable to complete valuation for the requested parameters. "
             "Please verify the ticker symbol and network connection."
         )
+
+st.caption(
+    "FinEngine is provided for informational and educational research only "
+    "and does not constitute investment advice."
+)

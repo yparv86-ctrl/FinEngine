@@ -110,6 +110,22 @@ def run_peer_comps(
     for col in multiple_cols:
         t_mult = target_row.get(col, np.nan)
         m_mult = medians.get(col, np.nan)
+        if col == "EV/EBITDA":
+            # Peer EBITDA multiples imply enterprise value. Only blend per-share equity values.
+            try:
+                ebitda = float(target_info["ebitda"])
+                debt = float(target_info["totalDebt"])
+                cash = float(target_info["totalCash"])
+                shares = float(target_info["sharesOutstanding"])
+            except (KeyError, TypeError, ValueError, OverflowError):
+                continue
+            if not np.isfinite([m_mult, ebitda, debt, cash, shares]).all():
+                continue
+            if m_mult <= 0 or ebitda <= 0 or shares <= 0 or debt < 0 or cash < 0:
+                continue
+            implied_prices.append((m_mult * ebitda - debt + cash) / shares)
+            continue
+
         if not np.isnan(t_mult) and not np.isnan(m_mult) and t_mult > 0 and not np.isnan(target_price):
             implied_prices.append(target_price * (m_mult / t_mult))
 

@@ -2,6 +2,7 @@ from datetime import datetime
 import html
 from io import BytesIO
 import sys
+from urllib.parse import urlencode
 
 sys.path.append("src")
 
@@ -47,7 +48,7 @@ PRESET_BASKETS = {
 }
 
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=1800, max_entries=100)
 def fetch_live_treasury_yield(fallback_rate: float = 0.042) -> tuple[float, bool]:
     """Fetches the live 10-Year US Treasury Note yield (^TNX) via yfinance."""
     try:
@@ -62,7 +63,7 @@ def fetch_live_treasury_yield(fallback_rate: float = 0.042) -> tuple[float, bool
     return fallback_rate, False
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600, max_entries=100)
 def load_and_cache_ticker(ticker: str) -> tuple[dict, pd.DataFrame]:
     fetched = fetch_raw_data(ticker)
     if fetched is None:
@@ -280,6 +281,24 @@ terminal_growth = st.sidebar.slider("Terminal Growth Rate", min_value=0.01, max_
 ddm_div_growth = st.sidebar.slider("DDM Dividend Growth (Financials)", min_value=0.01, max_value=0.12, value=0.06, step=0.01)
 
 scan_btn = st.sidebar.button("Execute Batch Alpha Scan", type="primary", use_container_width=True)
+
+
+with st.sidebar.expander("Submit Feedback / Report Bug"):
+    st.caption("GitHub issues are public. Leave out credentials, account details and portfolio data.")
+    try:
+        # Only fixed, bounded values enter the URL. Users write their report on GitHub.
+        report_type = st.radio("Report type", ("Feedback", "Bug report"), horizontal=True)
+        template = (
+            "Steps to reproduce\n\nExpected result\n\nActual result"
+            if report_type == "Bug report" else "What would you like to improve and why?"
+        )
+        query = urlencode({"title": f"[{report_type}] Batch Screener — ", "body": template})
+        st.link_button(
+            "Draft on GitHub", f"https://github.com/yparv86-ctrl/FinEngine/issues/new?{query}",
+            type="primary", use_container_width=True,
+        )
+    except Exception:
+        st.markdown("[Open GitHub Issues](https://github.com/yparv86-ctrl/FinEngine/issues)")
 
 if scan_btn:
     try:

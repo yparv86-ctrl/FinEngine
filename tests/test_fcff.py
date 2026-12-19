@@ -34,3 +34,16 @@ def test_cfo_reconciliation_requires_classified_interest(operating_interest,expe
 def test_invalid_base_or_shares(baseline,shares):
     with pytest.raises(ValuationError):
         run_dcf_valuation(pd.DataFrame({"FCFF":[baseline]}),{"sharesOutstanding":shares,"totalCash":0},{},.09,0,0)
+
+
+def test_dividend_simulation_uses_five_dividends_and_year_six_perpetuity(monkeypatch):
+    import numpy as np
+    from finenginepy.monte_carlo import run_monte_carlo_simulation
+    from unittest.mock import Mock
+
+    generator = Mock()
+    generator.normal.side_effect = lambda loc, scale, size: np.full(size, loc)
+    monkeypatch.setattr(np.random, "default_rng", lambda seed: generator)
+    result = run_monte_carlo_simulation(100, .1, .1, .02, 100, dividend_per_share=4)
+    # Dividend growth equals discount rate for five years, so each PV is 4.
+    assert result["p50_median"] == pytest.approx(5 * 4 + 4 * 1.02 / .08)

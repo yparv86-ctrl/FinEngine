@@ -581,12 +581,14 @@ if st.session_state["valuation_active"] and raw_ticker_input:
             base_terminal_growth=float(perpetual_growth),
             current_price=float(current_price),
             n_simulations=1000,
+            dividend_per_share=base_div if model_route == "DDM" else None,
             base_fcf=float(ev_bridge.get("base_fcf", 0.0)) if ev_bridge else None,
             total_cash=float(ev_bridge.get("plus_cash", 0.0)) if ev_bridge else 0.0,
             total_debt=float(ev_bridge.get("less_debt", 0.0)) if ev_bridge else 0.0,
             shares_outstanding=float(ev_bridge.get("shares_outstanding", 0.0)) if ev_bridge else None,
         )
 
+        st.caption("Trial terminal growth is bounded between 0.5% and 4.5%. DDM excludes trials where cost of equity is at or below perpetual growth.")
         mc_col1, mc_col2 = st.columns([1.35, 1])
 
         with mc_col1:

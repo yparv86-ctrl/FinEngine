@@ -39,7 +39,7 @@ def build_ddm_sensitivity_matrix(info, base_r_e, div_growth_rate=0.06, base_term
             return pd.DataFrame()
 
     r_e_steps = [base_r_e - 0.015, base_r_e - 0.0075, base_r_e, base_r_e + 0.0075, base_r_e + 0.015]
-    g_steps = [0.015, 0.020, 0.025, 0.030, 0.035]
+    g_steps = np.linspace(base_terminal_g - 0.01, base_terminal_g + 0.01, 5)
 
     col_names = [f"g = {g * 100:.2f}%" for g in g_steps]
     row_names = [f"r_e = {r * 100:.2f}%" for r in r_e_steps]

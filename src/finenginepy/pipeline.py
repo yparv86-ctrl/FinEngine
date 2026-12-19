@@ -593,7 +593,7 @@ def generate_excel_workbook(
                         v_cell.fill = row_fill
 
                     if pd.notna(raw_val) and isinstance(raw_val, (int, float, np.number)):
-                        scaled_val = float(raw_val) / 1e9 if abs(float(raw_val)) >= 1e6 else float(raw_val)
+                        scaled_val = float(raw_val) / 1e9
                         v_cell.value = scaled_val
                         v_cell.number_format = '$#,##0.00"B"'
                     else:

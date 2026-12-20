@@ -38,6 +38,7 @@ def test_recovery_clients_are_isolated_from_application_sessions(monkeypatch):
 
 
 def test_reset_requests_remain_neutral_on_failure_and_lockout(monkeypatch, tmp_path):
+    monkeypatch.setattr(db.st, "secrets", {})
     limiter = db._RateLimiter(tmp_path / "limits")
     client = Mock()
     client.auth.reset_password_for_email.side_effect = RuntimeError()
@@ -73,3 +74,30 @@ def test_sign_in_logout_and_recovery_gate(monkeypatch, tmp_path):
     app.run()
     assert app.session_state["recovering"] and not app.query_params
     assert not app.success
+
+@pytest.mark.parametrize("settings,expected", [
+    ({}, "https://finengine-6o7kmaiw25m3fyj3xxohtk.streamlit.app/?recover=1"),
+    ({"RECOVERY_URL": "https://finengine.streamlit.app/?recover=1"}, "https://finengine.streamlit.app/?recover=1"),
+])
+def test_reset_destination(monkeypatch, settings, expected):
+    client = Mock()
+    monkeypatch.setattr(db.st, "secrets", settings)
+    monkeypatch.setattr(db, "_rate_limiter", Mock(return_value=Mock(allow_reset=lambda _: True)))
+    monkeypatch.setattr(db, "get_scoped_client", lambda: client)
+    db._request_reset("test@example.org")
+    client.auth.reset_password_for_email.assert_called_once_with("test@example.org", {"redirect_to": expected})
+
+
+@pytest.mark.parametrize("value", ["", None, "http://localhost:3000", "https://user@host.example/?recover=1",
+                                    "https://host.example/?recover=1&redirect=other"])
+def test_bad_reset_destination(monkeypatch, capsys, value):
+    client = Mock()
+    notice = Mock()
+    monkeypatch.setattr(db.st, "secrets", {"RECOVERY_URL": value})
+    monkeypatch.setattr(db.st, "info", notice)
+    monkeypatch.setattr(db, "_rate_limiter", Mock(return_value=Mock(allow_reset=lambda _: True)))
+    monkeypatch.setattr(db, "get_scoped_client", lambda: client)
+    db._request_reset("test@example.org")
+    client.auth.reset_password_for_email.assert_not_called()
+    notice.assert_called_once_with("If an account exists for that email, a password reset link has been sent.")
+    assert capsys.readouterr().out.strip() == "[Auth Debug] Invalid RECOVERY_URL configuration."

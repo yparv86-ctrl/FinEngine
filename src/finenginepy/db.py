@@ -112,7 +112,10 @@ def _request_reset(email: str) -> None:
         return
     if _rate_limiter().allow_reset(email):
         try:
-            get_scoped_client().auth.reset_password_for_email(email, {"redirect_to": RECOVERY_URL})
+            redirect = _recovery_url()
+            get_scoped_client().auth.reset_password_for_email(email, {"redirect_to": redirect})
+        except RecoveryConfigError:
+            print("[Auth Debug] Invalid RECOVERY_URL configuration.")
         except Exception:
             print("[Auth Debug] Password reset request failed.")
     st.info("If an account exists for that email, a password reset link has been sent.")
@@ -231,7 +234,21 @@ def _validate_password_strength(password: str) -> str | None:
     return None
 
 
-RECOVERY_URL = "https://finengine-6o7kmaiw25m3fyj3xxohtk.streamlit.app/?recover=1"
+DEFAULT_RECOVERY_URL = "https://finengine-6o7kmaiw25m3fyj3xxohtk.streamlit.app/?recover=1"
+
+
+class RecoveryConfigError(ValueError):
+    pass
+
+
+def _recovery_url() -> str:
+    destination = st.secrets.get("RECOVERY_URL", DEFAULT_RECOVERY_URL)
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if not isinstance(destination, str) or not re.fullmatch(
+        rf"https://(?:{label}\.)+[a-z]{{2,63}}/\?recover=1", destination, re.ASCII | re.IGNORECASE
+    ):
+        raise RecoveryConfigError("Invalid RECOVERY_URL configuration.")
+    return destination
 
 
 def _complete_recovery(email, code, password, confirmation):

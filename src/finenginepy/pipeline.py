@@ -20,8 +20,12 @@ def generate_pdf_bytes(
     intrinsic_val: float,
     cost_of_capital: float,
     chart_buffer: BytesIO,
+    currency: str = "USD",
 ) -> bytes:
     """Generates the executive PDF tear-sheet 100% in memory (zero disk I/O)."""
+    if currency not in ("USD", "INR"):
+        raise ValueError("Unsupported report currency")
+    prefix = "$" if currency == "USD" else "INR "
     pdf_buffer = BytesIO()
     c = canvas.Canvas(pdf_buffer, pagesize=letter)
     width, height = letter
@@ -70,8 +74,8 @@ def generate_pdf_bytes(
 
     # 3. Four-Column Monospace KPI Grid
     kpis = [
-        ("MARKET PRICE", f"${current_price:.2f}"),
-        ("INTRINSIC VALUE", f"${intrinsic_val:.2f}"),
+        ("MARKET PRICE", f"{prefix}{current_price:.2f}"),
+        ("INTRINSIC VALUE", f"{prefix}{intrinsic_val:.2f}"),
         ("DISCOUNT RATE", f"{cost_of_capital * 100:.2f}%"),
         ("IMPLIED SPREAD", f"{spread_pct:+.1f}%"),
     ]
@@ -317,8 +321,15 @@ def generate_excel_workbook(
     sensitivity_df: pd.DataFrame,
     comps_df: pd.DataFrame,
     clean_data: pd.DataFrame,
+    currency: str = "USD",
 ) -> bytes:
     """Builds a fully formatted, formula-driven 4-sheet institutional Excel model in memory."""
+    if currency not in ("USD", "INR"):
+        raise ValueError("Unsupported report currency")
+    indian = currency == "INR"
+    unit = "INR crore" if indian else "USD billions"
+    per_share = "INR" if indian else "$"
+    money_format = '"INR "#,##0.00' if indian else "$#,##0.00"
     output = BytesIO()
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M UTC")
     model_label = "3-Stage DCF Model" if model_route == "DCF" else "Multi-Stage Dividend Discount (DDM)"
@@ -373,8 +384,8 @@ def generate_excel_workbook(
         rows_exec = [
             ("Target Equity Ticker", ticker.upper(), "Exchange-Traded Primary Security", "@"),
             ("Active Valuation Engine", model_label, "Automated Guardrail Routing", "@"),
-            ("Current Market Price ($)", float(current_price), "Real-Time Market Quote", "$#,##0.00"),
-            ("Base Intrinsic Value ($)", float(intrinsic_val), "Present Value of Discounted Cash Flows", "$#,##0.00"),
+            (f"Current Market Price ({per_share})", float(current_price), "Real-Time Market Quote", money_format),
+            (f"Base Intrinsic Value ({per_share})", float(intrinsic_val), "Present Value of Discounted Cash Flows", money_format),
             ("Discount Rate (WACC / Ke)", float(cost_of_capital), "DCF: applied WACC (floor = terminal growth + 1%). DDM: cost of equity.", "0.00%"),
             ("Implied Intrinsic Spread (%)", "=(B8-B7)/B7", "Live Formula: (Intrinsic - Market) / Market", "+0.00%;-0.00%;0.00%"),
             ("Institutional Verdict", '=IF(B8>B7,"UNDERVALUED (BUY)","OVERVALUED (SELL)")', "Dynamic Valuation Signal", "@"),
@@ -415,7 +426,7 @@ def generate_excel_workbook(
             max_c_sens = len(sensitivity_df.columns) + 1
             _apply_sheet_banner(
                 ws_sens,
-                f"{ticker.upper()}  |  2D VALUATION SENSITIVITY MATRIX ($ / SHARE)",
+                f"{ticker.upper()}  |  2D VALUATION SENSITIVITY MATRIX ({per_share} / SHARE)",
                 "Implied Intrinsic Share Price Across Discount Rate (Rows) vs. Growth Rate (Columns)",
                 max_col=max(max_c_sens, 6),
             )
@@ -452,7 +463,7 @@ def generate_excel_workbook(
                     v_cell = ws_sens.cell(row=r_idx, column=c_idx)
                     if pd.notna(val) and isinstance(val, (int, float, np.number)):
                         v_cell.value = float(val)
-                        v_cell.number_format = "$#,##0.00"
+                        v_cell.number_format = money_format
                     else:
                         v_cell.value = "N/A"
                     v_cell.border = grid_border
@@ -521,7 +532,7 @@ def generate_excel_workbook(
                     elif col_name == "Price":
                         if pd.notna(val) and isinstance(val, (int, float, np.number)):
                             cell.value = float(val)
-                            cell.number_format = "$#,##0.00"
+                            cell.number_format = money_format
                             cell.alignment = Alignment(horizontal="right", vertical="center")
                         else:
                             cell.value = "—"
@@ -548,12 +559,12 @@ def generate_excel_workbook(
 
             _apply_sheet_banner(
                 ws_hist,
-                f"{ticker.upper()}  |  HISTORICAL FINANCIAL STATEMENT LEDGER ($ BILLIONS)",
-                "Normalized Annual Cash Flows & Operating Profitability Margins (Values in USD Billions)",
+                f"{ticker.upper()}  |  HISTORICAL FINANCIAL STATEMENT LEDGER ({unit.upper()})",
+                f"Normalized Annual Cash Flows & Operating Profitability Margins (Values in {unit})",
                 max_col=max(total_cols, 7),
             )
 
-            headers_hist = ["Fiscal Period"] + [f"{c} ($B)" for c in hist_cols]
+            headers_hist = ["Fiscal Period"] + [f"{c} (INR crore)" if indian else f"{c} ($B)" for c in hist_cols]
             if has_margins:
                 headers_hist += ["Net Margin (%)", "FCF Margin (%)"]
 
@@ -593,9 +604,9 @@ def generate_excel_workbook(
                         v_cell.fill = row_fill
 
                     if pd.notna(raw_val) and isinstance(raw_val, (int, float, np.number)):
-                        scaled_val = float(raw_val) / 1e9
+                        scaled_val = float(raw_val) / (1e7 if indian else 1e9)
                         v_cell.value = scaled_val
-                        v_cell.number_format = '$#,##0.00"B"'
+                        v_cell.number_format = '#,##0.00" cr"' if indian else '$#,##0.00"B"'
                     else:
                         v_cell.value = "—"
                         v_cell.alignment = Alignment(horizontal="center", vertical="center")

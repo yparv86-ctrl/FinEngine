@@ -262,6 +262,11 @@ st.markdown("""
 # Server-Side Authentication Gate
 require_auth()
 
+if st.sidebar.radio("Valuation market", ["US", "India"], key="market_True") == "India":
+    from finenginepy.india_terminal import render
+    render(batch=True)
+    st.stop()
+
 # --- Sidebar Controls ---
 st.sidebar.header("Screener Configuration")
 preset_choice = st.sidebar.selectbox("Institutional Basket Preset", list(PRESET_BASKETS.keys()))

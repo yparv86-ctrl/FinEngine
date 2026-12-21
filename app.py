@@ -209,6 +209,11 @@ st.markdown("""
 
 require_auth()
 
+if st.sidebar.radio("Valuation market", ["US", "India"], key="market_False") == "India":
+    from finenginepy.india_terminal import render
+    render(batch=False)
+    st.stop()
+
 # --- Session State Initialization ---
 if "valuation_active" not in st.session_state:
     st.session_state["valuation_active"] = False

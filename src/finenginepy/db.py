@@ -415,7 +415,7 @@ def log_valuation(
 
     data = {
         "user_id": user.id,
-        "ticker": str(ticker).upper().strip()[:10],
+        "ticker": str(ticker).upper().strip(),
         "model_type": str(model_type).upper().strip()[:10],
         "market_price": float(market_price),
         "intrinsic_value": float(intrinsic_value),

@@ -1,7 +1,11 @@
 import yfinance as yf
 import pandas as pd
 
+from .guards import require_us_valuation_symbol
+
+
 def fetch_raw_data(ticker_symbol):
+    require_us_valuation_symbol(ticker_symbol)
     print(f"Opening the ledgers for {ticker_symbol}...")
     stock = yf.Ticker(ticker_symbol)
     

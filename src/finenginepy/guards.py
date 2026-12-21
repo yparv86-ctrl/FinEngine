@@ -9,12 +9,18 @@ class ValuationError(Exception):
     pass
 
 
+def require_us_valuation_symbol(symbol: str) -> None:
+    if symbol.strip().upper().endswith((".NS", ".BO")):
+        raise ValuationError("For NSE or BSE inputs, open Research Scenarios and supply INR assumptions.")
+
+
 def sanitize_ticker(raw_ticker: str) -> str:
     """
     Validates and normalizes a stock ticker symbol.
     Blocks XSS payloads, SQL/command characters, and malformed inputs.
     """
     cleaned = (raw_ticker or "").strip().upper()
+    require_us_valuation_symbol(cleaned)
     if not cleaned or not TICKER_REGEX.match(cleaned):
         raise ValuationError(
             "Security Guardrail: Invalid ticker format. "
@@ -35,6 +41,7 @@ def sanitize_peer_list(raw_peers: str, max_peers: int = 8) -> tuple[str, ...]:
     valid_peers: list[str] = []
 
     for token in tokens:
+        require_us_valuation_symbol(token)
         if not TICKER_REGEX.match(token):
             raise ValuationError(
                 "Security Guardrail: Invalid peer ticker format detected. "

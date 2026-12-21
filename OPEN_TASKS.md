@@ -35,3 +35,21 @@ Use this as the shared checklist for stabilization and Phase 2. Append newly dis
 - Retain host-local SQLite pending workload measurements. For admin and billing, confirm roles, permitted operations, billing provider/account, approved prices, entitlement rules, retention and licensed data coverage before connecting real accounts. No customer billing or admin privileges have been provisioned.
 
 - Local milestone 5196776: 114 offline tests passed. See HANDOFF.md for issuer revenue controls, terminal/batch INR paths, standard exports and ledger encoding. Pending: additional issuers, provider/FCFF reconciliation, hosted schema acceptance, populated INR sensitivities and peer coverage, hosted export inspection and deployment.
+
+## Free beta closeout
+
+- [x] Adopt the free beta with illustrative or user-entered figures. Dedicated Streamlit entry point: beta_app.py. Single-page navigation limits this deployment to Research Scenarios. There is no payment integration. Use the staging auth configuration and verify the hosted app before inviting users.
+- [x] Set ₹399/month as the price to test for individual researchers. Free includes single-company scenarios and a workbook of the user's DCF inputs/results. Proposed Pro benefits are repeated comparisons, saved scenarios and permitted exports. Only offer provider fields under a written licence covering that use.
+- [x] Shortlist [Accord Fintech](https://www.accordfintech.com/static/ace-data-feed.aspx) and [Global Datafeeds](https://globaldatafeeds.in/fundamental-data-apis/) for the same evaluation. Product listings establish candidates only.
+- [x] Define the supplier comparison. Ask both for NSE/BSE closing prices, corporate actions and consolidated annual statements, fixed and per-user fees, historical depth, corrections and identifiers. Request written terms for hosted display, snapshot retention, derived valuations, XLSX/PDF downloads, client sharing, attribution and termination. Supply a sample workbook and ask which fields a subscriber may give a client. Evaluate US rights separately.
+- [x] Define the pilot. Ask each researcher to complete a second company valuation, change an assumption, export the workbook and explain the result. Record task completion, repeat use, blockers and whether they would pay ₹399/month. Record aggregate counts without storing financial inputs. Compare net monthly proceeds after taxes, fees and variable costs with fixed feed costs divided by realistic paying users.
+- [ ] Obtain the two written quotes and sample feeds; compare both on the same issuers, periods, consolidated revenue, FCFF inputs, missing values and licensing terms. Select a provider only after the data and rights pass.
+- [ ] Deploy beta_app.py to a designated pilot app. Verify authentication, direct-link restrictions, both currencies and the downloaded workbook there. Conduct the pilot and review actual costs and repeat use before enabling billing.
+
+### Local engineering checks completed
+
+- [x] Tested the NSE/BSE identifier builder and rejection of conflicting listings.
+- [x] Reconciled FY24 and FY25 Reliance consolidated revenue across issuer filings; tested the INR validation path with controlled inputs.
+- [x] Tested residual income and reverse DCF against independent examples and the research page.
+- [x] Tested terminal and batch INR results, crore workbook scaling and the ledger save call locally.
+- [x] Added offline CI configuration and ran the full local suite on the pilot branch: 115 passed.

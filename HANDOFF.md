@@ -116,3 +116,7 @@ Recovery end to end is BLOCKED. The earlier valid reset request produced the neu
 The staging URL was `https://finengine.streamlit.app`. The browser host was unavailable and the shell could not resolve that hostname this run. Safari subsequently reached the authenticated staging app. The JPM workbook was downloaded on retry and its report controls remained visible afterward. Other artifact results use December 19 downloads. SQLite workers coordinate through the same local file. Independent hosts have independent limits and persistence across a hosted worker replacement is NOT VERIFIED.
 
 Release recommendation **HOLD** pending controlled RLS, live recovery, and complete hosted export verification.
+
+## Free research pilot
+
+Use beta_app.py for the free pilot deployment. It exposes the signed-in research calculator with sample and user-entered inputs, including a downloadable DCF workbook. The standard app.py entry point still serves the full terminal. The pilot is implemented locally and the full offline suite passed 115 tests. Hosted deployment, provider agreements and user demand remain open. ₹399/month is a proposed price for research interviews. The shared checklist contains the two supplier candidates, questions, pilot tasks and verified milestones.

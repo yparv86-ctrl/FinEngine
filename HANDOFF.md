@@ -6,6 +6,17 @@
 
 Release commit `a4c4a6b` is pushed to `main` and tagged `v1.0`. The working tree was clean after release. The offline suite passed 48 tests on Python 3.12.13. Streamlit Community Cloud is serving `app.py` on Python 3.12.16 at [finengine-6o7kmaiw25m3fyj3xxohtk.streamlit.app](https://finengine-6o7kmaiw25m3fyj3xxohtk.streamlit.app/).
 
+## Current development status — Phase 2
+
+The last verified production release is v1.0. The stabilization branch was pushed through `6ba548d` (91 local tests reported). Hosted revision, recovery configuration and complete recovery remain unverified. Earlier recovery email arrived but redirected to localhost with an expired/invalid credential. The two-client, bidirectional API ownership test and hosted durability checks remain open. Later sections describe historical verification runs.
+
+The separate `feature/phase2-market-context` branch is verified locally through `5196776`. The full offline suite passed 114 tests. Changes are local and have no hosted release sign-off.
+
+- Authenticated Research Scenarios supports residual income, reverse DCF and three-stage DCF with explicit nominal USD/INR inputs. Python 3.12 CI workflow exists; remote execution remains unverified.
+- Reliance consolidated revenue from operations was reconciled between the [audited results](https://www.ril.com/sites/default/files/2025-04/25042025_Media_Release_RIL_Q4_FY2024_25_Financial_and_Operational_Performance.pdf#page=25) and [annual report](https://www.ril.com/sites/default/files/2025-08/RIL-Integrated-Annual-Report-2024-25.pdf#page=100): INR 980,136 crore for FY25 and INR 914,472 crore for FY24. These are revenue controls only. Prior provider checks lacked the annual revenue row and lacked BSE currency confirmation.
+- Terminal and batch India modes require matching listing and INR metadata plus both fiscal-year controls. Explicit INR WACC, growth and tax inputs drive the existing DCF. Unsupported issuers, missing data and reconciliation failures skip valuation. Controlled fixtures exercised both pages, report generation, workbook scaling and the ledger save call. Ledger saves use the existing model field INR_DCF and untruncated identifiers; hosted schema compatibility remains unverified. Standard workbook and PDF use currency-aware prices and INR crore historical amounts. Indian sensitivity and peer sheets are unpopulated.
+- OPEN_TASKS.md on the Phase 2 branch remains the shared checklist. Live provider parity (including FCFF components), broader issuer coverage, design and accessibility review, hosted ledger/export tests, deployment automation, rollback, admin roles and commercial terms remain open. Confirm feed rights before public distribution and agree billing prices and entitlements before enabling charges. Independent replicas and shared rate limiting remain conditional on measured need.
+
 ## Completed v1.0 launch work
 
 ### Baseline and repository hygiene
@@ -51,7 +62,7 @@ Release commit `a4c4a6b` is pushed to `main` and tagged `v1.0`. The working tree
 
 ## Verification boundaries
 
-The seven-check RLS audit is historical and applies to the project tested at that time. The deployed UI and an owner-count query were separately observed using existing valuation data. The controlled two-client API check remains pending. Account A owns one row. Account B saw no ledger entries, and a read-only query confirmed Account B owns zero rows. Test 8 only reads ledger rows. Earlier audit tests include write attempts, so run them only against an authorized test project and distinguish policy denials from network failures.
+The seven-check RLS audit is historical and applies to the project tested at that time. The deployed UI and an owner-count query were separately observed using existing valuation data. The controlled two-client API check remains pending. At that earlier check Account A owned one row. Account B saw no ledger entries, and a read-only query confirmed Account B owns zero rows. Test 8 only reads ledger rows. Earlier audit tests include write attempts, so run them only against an authorized test project and distinguish policy denials from network failures.
 
 The limiter caches no clients or JWTs. Its SQLite file is separate from export buffers. Independent replicas do not share the file, and replacement of ephemeral storage can reset the limits. The cache bounds do not establish a measured peak RAM figure.
 
@@ -67,11 +78,41 @@ The limiter caches no clients or JWTs. Its SQLite file is separate from export b
 
 ## v1.0.1 patch review
 
-The patch is local on `fix/v1.0.1-production-stabilization`. The historical deployment and tag remain at v1.0. The 48-test baseline grew to 83 passing offline cases, including Streamlit interaction tests with synthetic statements, mocked accounts and captured download bytes. Python 3.12.13 passed the suite and dependency checks in both the project and isolated environments.
+The patch branch has been pushed. Validation used `fix/v1.0.1-production-stabilization`. The historical deployment and tag remain at v1.0. The 48-test baseline grew to 83 passing offline cases, including Streamlit interaction tests with synthetic statements, mocked accounts and captured download bytes. Python 3.12.13 passed the suite and dependency checks in both the project and isolated environments.
 
 The [changelog](CHANGELOG.md) records the financial evidence and fixes. The [setup guide](README.md) includes the exact recovery URL and email-template changes. The ignored local audit utility uses only reads and returns incomplete status for mandatory mutation probes. Its tracked classifier has deterministic tests.
 
 - [ ] Apply and verify the recovery email template and redirect settings on an authorized test deployment. Exercise delivered mail, code reuse, reset and fresh login.
 - [ ] Repeat the two-client API read check with an existing A-owned fixture. Exercise mutation checks only with mocks or an explicitly authorized isolated project.
 - [ ] Verify hosted exports, audit durability and SQLite persistence across a worker restart. Separate hosts have independent limits. A lost insert response cannot guarantee exactly-once delivery across network retries.
-- [ ] Complete release review before merge, push, deployment or tagging.
+- [ ] Complete release review before merge, deployment or tagging.
+
+
+## December 20 release validation
+
+Branch `fix/v1.0.1-production-stabilization`, HEAD `d6c25ebe34c5efcb3e299152189741d2dc1d88bb`. The test run used this application revision plus one new offline classification test. `./venv/bin/python -m pytest -q` passed 84 tests. `./venv/bin/python -m pip check` passed. The hosted revision was NOT VERIFIED.
+
+| Controlled API check | Account A | Account B |
+|---|---|---|
+| Authenticate with an isolated client | BLOCKED | BLOCKED |
+| Read own rows and verify every returned owner | BLOCKED | BLOCKED |
+| Read the other account’s known fixture | BLOCKED | BLOCKED |
+
+No approved noninteractive account credentials were available. No live database operations were issued in this run. Earlier unfiltered UI ledgers showed six records for A and three for B. The ignored utility prompts for credentials and currently checks visibility of an A-owned fixture in one direction. A future controlled run needs positive fixtures for both accounts, explicit owner comparisons and both cross-account reads. The offline classifier distinguishes filtered empty reads, explicit permission denials and operational errors. An authentication or network error leaves ownership unverified.
+
+Recovery end to end is BLOCKED. The earlier valid reset request produced the neutral response. Throttling, complexity, provider failure and cleanup have offline coverage. For live verification the designated account owner must privately open the delivered message, enter its code and a new compliant password in staging, then sign in afresh. Credential reuse rejection, old-password rejection, state cleanup, ledger isolation after recovery and hosted log redaction are NOT VERIFIED.
+
+| Hosted check | Result | Evidence |
+|---|---|---|
+| Successful valuation | PASS | Earlier staging UI displayed JPM DDM and NVDA DCF results. |
+| Main PDF | PASS | Downloaded META report opened with PDFKit, rendered one page and contained META and the displayed intrinsic value of 304.28. |
+| Main four-sheet XLSX | PASS | Safari downloaded the JPM workbook from the authenticated staging terminal on retry. ZIP integrity passed and openpyxl read all four expected sheets. Executive Summary B7 and B8 matched the displayed market price (304.23) and intrinsic value (96.37). Sensitivity Matrix D7 also matched 96.37. |
+| Batch XLSX | PASS | Alpha Matrix opened, ZIP integrity passed and all five intrinsic values matched the earlier ranked staging results to display precision. |
+| Ledger CSV | PASS | Eight expected headers, six records and the META intrinsic value matched the earlier ledger. |
+| Downloads preserve active valuation | NOT VERIFIED | No controlled observation across all download actions. |
+| Downloads avoid duplicate records | PASS | Earlier export attempts left A's ledger at six records. A before/after ledger count for the subsequent JPM workbook download remains unverified. |
+| Exactly one record per explicit run | NOT VERIFIED | No controlled hosted before/after measurement for a single successful click. |
+
+The staging URL was `https://finengine.streamlit.app`. The browser host was unavailable and the shell could not resolve that hostname this run. Safari subsequently reached the authenticated staging app. The JPM workbook was downloaded on retry and its report controls remained visible afterward. Other artifact results use December 19 downloads. SQLite workers coordinate through the same local file. Independent hosts have independent limits and persistence across a hosted worker replacement is NOT VERIFIED.
+
+Release recommendation **HOLD** pending controlled RLS, live recovery, and complete hosted export verification.

@@ -18,3 +18,9 @@ def test_denial_and_controls():
     assert isolation("a","a",True,False,True) == Result.SKIP
     assert isolation("a","b",True,False,True) == Result.PASS
     assert exit_status([Result.PASS,Result.SKIP]) == 1
+
+
+def test_empty_read_requires_filter_semantics_and_owner_control():
+    assert denied_attempt(lambda: [], control=True) == Result.FAIL
+    assert denied_attempt(lambda: None, filtered=True, control=True) == Result.ERROR
+    assert isolation("owner", "reader", True, False, False) == Result.SKIP

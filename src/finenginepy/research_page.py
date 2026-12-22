@@ -71,6 +71,14 @@ def render_research(*, allow_provider: bool):
             rate = st.number_input("WACC (%)", 0.1, 100.0, 10.0)
             terminal = st.number_input("Perpetual growth (%)", -10.0, 30.0, 2.0)
         run = st.form_submit_button("Calculate scenario")
+    # A download can trigger a Streamlit rerun. Restore only this exact DCF case.
+    if model == "Three-stage DCF":
+        case = (market, raw, fcff, shares, cash, debt, rate, high, terminal)
+        if run:
+            st.session_state["last_dcf_case"] = case
+        run = st.session_state.get("last_dcf_case") == case
+    else:
+        st.session_state.pop("last_dcf_case", None)
     if run:
         try:
             if model == "Residual income":
@@ -90,7 +98,10 @@ def render_research(*, allow_provider: bool):
                     {"totalCash": cash * scale, "sharesOutstanding": shares * scale},
                     {}, rate / 100, 0, debt * scale, high / 100, terminal / 100, True,
                 )
-                st.metric("Equity value per share", f"{currency} {value:,.2f}")
+                st.metric("Last calculated equity value per share", f"{currency} {value:,.2f}")
+                st.caption(f"Calculated with base FCFF {fcff:g} {currency} {units}, WACC {rate:g}%, "
+                           f"initial growth {high:g}% and perpetual growth {terminal:g}%. "
+                           "Select Calculate scenario after editing inputs to update this result and workbook.")
                 flows = {}
                 for column, label in [("Projected FCF ($B)", "Projected FCFF"), ("PV of FCF ($B)", "PV of FCFF")]:
                     flows[f"{label} ({currency} {units})"] = projected.pop(column) * (1e9 / scale)

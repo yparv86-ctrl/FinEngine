@@ -183,7 +183,8 @@ def init_db():
 
 def _clear_account_state():
     for key in ("user", "supabase_session", "scoped_supabase_client", "valuation_active",
-                "screener_results_df", "screener_skipped", "screener_rf_label", "confirm_purge_ledger"):
+                "screener_results_df", "screener_skipped", "screener_rf_label", "confirm_purge_ledger",
+                "last_dcf_case", "india_result_True", "india_result_False"):
         st.session_state.pop(key, None)
 
 

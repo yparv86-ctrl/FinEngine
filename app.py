@@ -49,7 +49,7 @@ def load_and_cache_data(ticker: str) -> tuple[dict, pd.DataFrame]:
     if fetched is None:
         raise ValueError(f"Could not fetch market data for {ticker}.")
     inc, bal, cf, info = fetched
-    clean_data = clean_financials(inc, bal, cf)
+    clean_data = clean_financials(inc, bal, cf, load_macro_assumptions()["default_tax_rate"])
     return info, clean_data
 
 
@@ -209,11 +209,14 @@ st.markdown("""
 
 require_auth()
 
+if st.sidebar.radio("Valuation market", ["US", "India"], key="market_False") == "India":
+    from finenginepy.india_terminal import render
+    render(batch=False)
+    st.stop()
+
 # --- Session State Initialization ---
 if "valuation_active" not in st.session_state:
     st.session_state["valuation_active"] = False
-if "should_log_audit" not in st.session_state:
-    st.session_state["should_log_audit"] = False
 
 # --- Sidebar: Controls ---
 st.sidebar.header("Model Controls")
@@ -274,7 +277,6 @@ with st.sidebar.expander("Submit Feedback / Report Bug"):
 
 if run_btn:
     st.session_state["valuation_active"] = True
-    st.session_state["should_log_audit"] = True
 
 if st.session_state["valuation_active"] and raw_ticker_input:
     try:
@@ -303,7 +305,7 @@ if st.session_state["valuation_active"] and raw_ticker_input:
 
             projection_df = pd.DataFrame()
             ev_bridge: dict = {}
-            wacc_details: dict = get_wacc_breakdown(info, macro)
+            wacc_details: dict = {}
 
             if model_route == "DDM":
                 badge_text = f"Financial Institution • Dividend Discount Engine (DDM) • {rf_badge}"
@@ -319,6 +321,7 @@ if st.session_state["valuation_active"] and raw_ticker_input:
                 intrinsic_val, cost_of_capital = ddm_result
             else:
                 badge_text = f"Standard Corporate • 3-Stage DCF Engine • {rf_badge}"
+                wacc_details = get_wacc_breakdown(info, macro)
                 wacc_result = calculate_wacc(info, macro)
                 if wacc_result is None:
                     raise ValueError("WACC calculation did not return a valid result.")
@@ -337,6 +340,8 @@ if st.session_state["valuation_active"] and raw_ticker_input:
                 )
                 if isinstance(dcf_res, tuple):
                     intrinsic_val, projection_df, ev_bridge = dcf_res
+                    cost_of_capital = ev_bridge["effective_wacc"]
+                    st.caption("DCF uses reconciled FCFF and a WACC floor of terminal growth plus 1 percentage point.")
                 else:
                     intrinsic_val = float(dcf_res)
 
@@ -347,11 +352,6 @@ if st.session_state["valuation_active"] and raw_ticker_input:
                 </div>
                 <div class="model-pill"><span class="status-dot"></span>Active Route: {badge_text}</div>
             """, unsafe_allow_html=True)
-
-            # Only log to Supabase when the user explicitly clicks "Run Intrinsic Valuation"
-            if st.session_state.get("should_log_audit", False):
-                log_valuation(ticker_input, model_route, current_price, intrinsic_val, cost_of_capital)
-                st.session_state["should_log_audit"] = False
 
         # --- Top KPIs ---
         col1, col2, col3, col4 = st.columns(4)
@@ -445,8 +445,8 @@ if st.session_state["valuation_active"] and raw_ticker_input:
             else:
                 st.caption("CAPM Cost of Equity & Dividend Discount Model Parameters")
                 d_c1, d_c2, d_c3, d_c4 = st.columns(4)
-                d_c1.metric("Risk-Free Rate (Rf)", f"{wacc_details['risk_free_rate'] * 100:.2f}%")
-                d_c2.metric("Equity Beta (β)", f"{wacc_details['beta']:.2f}")
+                d_c1.metric("Risk-Free Rate (Rf)", f"{active_rf * 100:.2f}%")
+                d_c2.metric("Equity Beta (β)", f"{info.get('beta', 1.0):.2f}")
                 d_c3.metric("Cost of Equity (Ke)", f"{cost_of_capital * 100:.2f}%")
                 d_c4.metric("Stage 1 Div. Growth", f"{div_growth_rate * 100:.1f}%")
 
@@ -586,12 +586,14 @@ if st.session_state["valuation_active"] and raw_ticker_input:
             base_terminal_growth=float(perpetual_growth),
             current_price=float(current_price),
             n_simulations=1000,
+            dividend_per_share=base_div if model_route == "DDM" else None,
             base_fcf=float(ev_bridge.get("base_fcf", 0.0)) if ev_bridge else None,
             total_cash=float(ev_bridge.get("plus_cash", 0.0)) if ev_bridge else 0.0,
             total_debt=float(ev_bridge.get("less_debt", 0.0)) if ev_bridge else 0.0,
             shares_outstanding=float(ev_bridge.get("shares_outstanding", 0.0)) if ev_bridge else None,
         )
 
+        st.caption("Trial terminal growth is bounded between 0.5% and 4.5%. DDM excludes trials where cost of equity is at or below perpetual growth.")
         mc_col1, mc_col2 = st.columns([1.35, 1])
 
         with mc_col1:
@@ -752,6 +754,9 @@ if st.session_state["valuation_active"] and raw_ticker_input:
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
             )
+
+        if run_btn:
+            log_valuation(ticker_input, model_route, current_price, intrinsic_val, cost_of_capital)
 
     except ValuationError as ve:
         st.error(str(ve))

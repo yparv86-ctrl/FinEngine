@@ -63,3 +63,20 @@ def test_unavailable_storage_blocks_requests(tmp_path):
     limiter = _RateLimiter(tmp_path)
     assert not limiter.begin_login(EMAIL)
     assert not limiter.allow_reset(EMAIL)
+
+
+def test_storage_cap_expiry_and_hashed_identifiers(tmp_path, monkeypatch):
+    import sqlite3
+    from finenginepy import db
+
+    monkeypatch.setattr(db, "MAX_TRACKED_EMAILS", 1)
+    path = tmp_path / "limits"
+    now = 0
+    limiter = _RateLimiter(path, lambda: now)
+    assert limiter.allow_reset(EMAIL)
+    assert not limiter.allow_reset("next@example.org")
+    with sqlite3.connect(path) as conn:
+        account, = conn.execute("SELECT account FROM attempts").fetchone()
+        assert len(account) == 64 and EMAIL not in account
+    now = 901
+    assert limiter.allow_reset("next@example.org")

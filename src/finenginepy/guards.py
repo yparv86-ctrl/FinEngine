@@ -9,12 +9,18 @@ class ValuationError(Exception):
     pass
 
 
+def require_us_valuation_symbol(symbol: str) -> None:
+    if symbol.strip().upper().endswith((".NS", ".BO")):
+        raise ValuationError("For NSE or BSE inputs, open Research Scenarios and supply INR assumptions.")
+
+
 def sanitize_ticker(raw_ticker: str) -> str:
     """
     Validates and normalizes a stock ticker symbol.
     Blocks XSS payloads, SQL/command characters, and malformed inputs.
     """
     cleaned = (raw_ticker or "").strip().upper()
+    require_us_valuation_symbol(cleaned)
     if not cleaned or not TICKER_REGEX.match(cleaned):
         raise ValuationError(
             "Security Guardrail: Invalid ticker format. "
@@ -35,6 +41,7 @@ def sanitize_peer_list(raw_peers: str, max_peers: int = 8) -> tuple[str, ...]:
     valid_peers: list[str] = []
 
     for token in tokens:
+        require_us_valuation_symbol(token)
         if not TICKER_REGEX.match(token):
             raise ValuationError(
                 "Security Guardrail: Invalid peer ticker format detected. "
@@ -90,15 +97,15 @@ def validate_company(info: dict, clean_data: pd.DataFrame) -> str:
         return "DDM"
 
     # ROUTE 2: Standard Operating Companies -> 3-Stage DCF
-    if clean_data is None or clean_data.empty or "Free Cash Flow" not in clean_data.columns:
+    if clean_data is None or clean_data.empty or "FCFF" not in clean_data.columns:
         raise ValuationError(
             "Valuation Halted: No historical Free Cash Flow statement records could be extracted for DCF."
         )
 
-    valid_fcf = clean_data["Free Cash Flow"].dropna()
+    valid_fcf = clean_data["FCFF"].tail(1).dropna()
     if valid_fcf.empty:
         raise ValuationError(
-            "Valuation Halted: Historical Free Cash Flow series is empty."
+            "Valuation Halted: Latest FCFF cannot be reconciled from the available statements."
         )
 
     latest_fcf = float(valid_fcf.iloc[-1])

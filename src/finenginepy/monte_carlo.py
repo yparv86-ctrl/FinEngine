@@ -13,6 +13,7 @@ def run_monte_carlo_simulation(
     total_cash: float = 0.0,
     total_debt: float = 0.0,
     shares_outstanding: float | None = None,
+    dividend_per_share: float | None = None,
 ) -> dict:
     """
     Runs a 1,000-trial vectorized Monte Carlo simulation perturbing discount rate,
@@ -34,7 +35,11 @@ def run_monte_carlo_simulation(
     g_term_sim = rng.normal(loc=base_terminal_growth, scale=0.0035, size=n_simulations)
 
     g_term_sim = np.clip(g_term_sim, 0.005, 0.045)
-    r_sim = np.maximum(r_sim, g_term_sim + 0.015)
+    if dividend_per_share is None:
+        r_sim = np.maximum(r_sim, g_term_sim + 0.01)
+    else:
+        valid = r_sim > g_term_sim
+        r_sim, g1_sim, g_term_sim = r_sim[valid], g1_sim[valid], g_term_sim[valid]
 
     def _unit_present_value(r, g1, g_term):
         pv_total = np.zeros_like(r, dtype=float)
@@ -43,6 +48,9 @@ def run_monte_carlo_simulation(
         for t in range(1, 6):
             cf = cf * (1.0 + g1)
             pv_total = pv_total + cf / ((1.0 + r) ** t)
+
+        if dividend_per_share is not None:
+            return pv_total + cf * (1 + g_term) / ((r - g_term) * (1 + r) ** 5)
 
         decay_step = (g1 - g_term) / 5.0
         cur_g = g1.copy()
@@ -57,12 +65,14 @@ def run_monte_carlo_simulation(
 
     sim_unit_pvs = _unit_present_value(r_sim, g1_sim, g_term_sim)
 
-    if base_fcf is not None and base_fcf > 0 and shares_outstanding is not None and shares_outstanding > 0:
+    if dividend_per_share is not None:
+        simulated_values = dividend_per_share * sim_unit_pvs
+    elif base_fcf is not None and base_fcf > 0 and shares_outstanding is not None and shares_outstanding > 0:
         sim_ev = base_fcf * sim_unit_pvs
         sim_eq = sim_ev + float(total_cash) - float(total_debt)
         simulated_values = sim_eq / float(shares_outstanding)
     else:
-        base_r_safe = max(base_discount_rate, base_terminal_growth + 0.015)
+        base_r_safe = max(base_discount_rate, base_terminal_growth + 0.01)
         base_unit_pv = float(
             _unit_present_value(
                 np.array([base_r_safe]),
@@ -72,7 +82,9 @@ def run_monte_carlo_simulation(
         )
         simulated_values = base_intrinsic_val * (sim_unit_pvs / base_unit_pv)
 
-    simulated_values = np.clip(simulated_values, 0.0, max(base_intrinsic_val * 3.5, current_price * 2.5))
+    if not simulated_values.size:
+        return dict(simulated_values=simulated_values, p10_bear=float("nan"),
+                    p50_median=float("nan"), p90_bull=float("nan"), prob_undervalued=float("nan"))
 
     p10_bear = float(np.percentile(simulated_values, 10))
     p50_median = float(np.percentile(simulated_values, 50))

@@ -1,3 +1,6 @@
+from math import isfinite
+
+from finenginepy.guards import ValuationError
 import pandas as pd
 import yaml
 
@@ -13,7 +16,11 @@ def get_wacc_breakdown(info: dict, macro: dict) -> dict:
     CAPM Cost of Equity, Cost of Debt, and Capital Structure components.
     """
     market_cap = float(info.get("marketCap") or 0.0)
-    total_debt = float(info.get("totalDebt") or 0.0)
+    if info.get("totalDebt") is None or not isfinite(market_cap) or market_cap <= 0:
+        raise ValuationError("Market capitalization and reported debt are required for WACC.")
+    total_debt = float(info["totalDebt"])
+    if not isfinite(total_debt) or total_debt < 0:
+        raise ValuationError("Invalid reported debt.")
 
     total_capital = market_cap + total_debt
     weight_equity = market_cap / total_capital if total_capital > 0 else 1.0
@@ -77,8 +84,14 @@ def run_dcf_valuation(
 
     safe_wacc = max(float(wacc), float(perpetual_growth_rate) + 0.01)
 
-    fcf_series = clean_data["Free Cash Flow"].dropna()
-    latest_fcf = float(fcf_series.iloc[-1])
+    if clean_data.empty or "FCFF" not in clean_data:
+        raise ValuationError("Missing reconciled FCFF.")
+    latest_fcf = float(clean_data["FCFF"].iloc[-1])
+    shares_outstanding = float(info.get("sharesOutstanding") or 0)
+    if not isfinite(latest_fcf) or latest_fcf <= 0:
+        raise ValuationError("Latest FCFF must be finite and positive.")
+    if not isfinite(shares_outstanding) or shares_outstanding <= 0:
+        raise ValuationError("Positive finite shares outstanding required.")
 
     schedule_rows = []
     projected_fcf = []
@@ -131,11 +144,15 @@ def run_dcf_valuation(
 
     # Enterprise-to-Equity Bridge
     enterprise_value = pv_of_fcf + pv_of_terminal_value
-    total_cash = float(info.get("totalCash") or 0.0)
-    total_debt_val = float(total_debt or 0.0)
+    if info.get("totalCash") is None or total_debt is None:
+        raise ValuationError("Reported cash and debt are required for the equity bridge.")
+    total_cash = float(info["totalCash"])
+    total_debt_val = float(total_debt)
+    if not all(isfinite(value) and value >= 0 for value in (total_cash, total_debt_val)):
+        raise ValuationError("Invalid cash or debt in equity bridge.")
     equity_value = enterprise_value + total_cash - total_debt_val
 
-    shares_outstanding = float(info.get("sharesOutstanding") or 1.0)
+
     intrinsic_value_per_share = float(equity_value / shares_outstanding)
 
     if not return_details:
@@ -144,6 +161,7 @@ def run_dcf_valuation(
     projection_df = pd.DataFrame(schedule_rows)
     ev_bridge = {
         "base_fcf": latest_fcf,
+        "effective_wacc": safe_wacc,
         "pv_10yr_fcf": pv_of_fcf,
         "terminal_fcf_y11": terminal_fcf_y11,
         "undiscounted_terminal_value": terminal_value,

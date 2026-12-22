@@ -1,7 +1,11 @@
 import yfinance as yf
 import pandas as pd
 
+from .guards import require_us_valuation_symbol
+
+
 def fetch_raw_data(ticker_symbol):
+    require_us_valuation_symbol(ticker_symbol)
     print(f"Opening the ledgers for {ticker_symbol}...")
     stock = yf.Ticker(ticker_symbol)
     
@@ -12,7 +16,7 @@ def fetch_raw_data(ticker_symbol):
     
     return inc, bal, cf, info
 
-def clean_financials(inc, bal, cf):
+def clean_financials(inc, bal, cf, normalized_tax_rate=0.21):
     print("Extracting core DCF ingredients via Alias Mapping...")
     
     # 1. Alias Dictionaries for Diverse SEC Filings
@@ -49,24 +53,37 @@ def clean_financials(inc, bal, cf):
     if fcf is None and cf_ops is not None and capex is not None:
         fcf = cf_ops - capex.abs()
 
-    # Impute missing line items with 0 if absent
+    # Preserve missing statement inputs in the normalized history.
     dates = inc.columns if inc is not None and not inc.empty else cf.columns
     
     clean_dict = {
-        "Revenue": revenue if revenue is not None else pd.Series(0, index=dates),
-        "Net Income": net_income if net_income is not None else pd.Series(0, index=dates),
-        "Operating Income": ebit if ebit is not None else pd.Series(0, index=dates),
-        "Free Cash Flow": fcf if fcf is not None else pd.Series(0, index=dates)
+        "Revenue": revenue if revenue is not None else pd.Series(float("nan"), index=dates),
+        "Net Income": net_income if net_income is not None else pd.Series(float("nan"), index=dates),
+        "Operating Income": ebit if ebit is not None else pd.Series(float("nan"), index=dates),
+        "Free Cash Flow": fcf if fcf is not None else pd.Series(float("nan"), index=dates)
     }
     
+    # Change In Working Capital is the signed cash-flow adjustment.
+    # Use operating profit directly so interest classification is immaterial.
+    depreciation = extract_row(cf, ["Depreciation And Amortization", "Depreciation Amortization Depletion"])
+    wc_adjustment = extract_row(cf, ["Change In Working Capital"])
+    clean_dict["Reported FCF"] = extract_row(cf, fcf_aliases)
+    clean_dict["FCFF"] = float("nan")
+    if all(row is not None for row in (ebit, depreciation, capex, wc_adjustment)):
+        clean_dict["FCFF"] = ebit * (1 - normalized_tax_rate) + depreciation - capex.abs() + wc_adjustment
+    # Some sources explicitly identify the operating portion of cash interest.
+    # A disclosed zero is usable. Total interest expense alone is insufficient.
+    op_interest = extract_row(cf, ["Interest Paid In Operating Activities"])
+    if op_interest is not None and cf_ops is not None and capex is not None:
+        alternate = cf_ops + op_interest.abs() * (1 - normalized_tax_rate) - capex.abs()
+        primary = pd.Series(clean_dict["FCFF"], index=dates)
+        clean_dict["FCFF"] = primary.combine_first(alternate)
     clean_df = pd.DataFrame(clean_dict).sort_index()
 
     # Calculate Invested Capital (Total Debt + Total Equity - Cash)
-    if equity is not None and debt is not None:
-        bal_dates = bal.columns
-        cash_series = cash if cash is not None else pd.Series(0, index=bal_dates)
-        invested_cap = (debt + equity - cash_series).sort_index()
-        clean_df["Invested Capital"] = invested_cap.reindex(clean_df.index).bfill().ffill()
+    if equity is not None and debt is not None and cash is not None:
+        invested_cap = (debt + equity - cash).sort_index()
+        clean_df["Invested Capital"] = invested_cap.reindex(clean_df.index)
     else:
         clean_df["Invested Capital"] = None
 

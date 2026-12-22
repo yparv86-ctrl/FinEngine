@@ -168,6 +168,7 @@ if not history_df.empty:
         if selected_verdict != "All Verdicts":
             filtered_df = filtered_df[filtered_df["verdict"] == selected_verdict]
 
+        filtered_df["Currency"] = filtered_df.get("model_type", pd.Series(index=filtered_df.index, dtype=str)).map({"INR_DCF": "INR", "DCF": "USD", "DDM": "USD"}).fillna("Unspecified")
         display_df = filtered_df.rename(columns={
             "timestamp": "Timestamp (UTC)",
             "ticker": "Ticker",
@@ -183,8 +184,8 @@ if not history_df.empty:
             st.dataframe(
                 display_df.style.format(
                     {
-                        "Market Price": "${:,.2f}",
-                        "Intrinsic Value": "${:,.2f}",
+                        "Market Price": "{:,.2f}",
+                        "Intrinsic Value": "{:,.2f}",
                         "Discount Rate": "{:.2%}",
                         "Spread (%)": "{:+.1f}%",
                     },

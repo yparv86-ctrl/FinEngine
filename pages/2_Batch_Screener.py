@@ -23,7 +23,6 @@ from finenginepy.dcf_model import (
 from finenginepy.ddm_model import run_ddm_valuation
 from finenginepy.guards import (
     ValuationError,
-    sanitize_peer_list,
     sanitize_ticker,
     validate_company,
 )
@@ -69,7 +68,7 @@ def load_and_cache_ticker(ticker: str) -> tuple[dict, pd.DataFrame]:
     if fetched is None:
         raise ValuationError(f"Market data feed unavailable for {ticker}.")
     inc, bal, cf, info = fetched
-    clean_data = clean_financials(inc, bal, cf)
+    clean_data = clean_financials(inc, bal, cf, load_macro_assumptions()["default_tax_rate"])
     return info, clean_data
 
 
@@ -263,6 +262,11 @@ st.markdown("""
 # Server-Side Authentication Gate
 require_auth()
 
+if st.sidebar.radio("Valuation market", ["US", "India"], key="market_True") == "India":
+    from finenginepy.india_terminal import render
+    render(batch=True)
+    st.stop()
+
 # --- Sidebar Controls ---
 st.sidebar.header("Screener Configuration")
 preset_choice = st.sidebar.selectbox("Institutional Basket Preset", list(PRESET_BASKETS.keys()))
@@ -273,6 +277,7 @@ raw_basket_input = st.sidebar.text_area(
     value=default_basket,
     placeholder="e.g. AAPL, MSFT, JPM, NVDA, PG",
     height=100,
+    max_chars=512,
 )
 
 use_live_tnx = st.sidebar.toggle("Use Live 10Y Treasury Yield (^TNX)", value=True)
@@ -303,7 +308,20 @@ with st.sidebar.expander("Submit Feedback / Report Bug"):
 if scan_btn:
     try:
         # Strict Regex Input Sanitization & Rate-Limit Cap (Blocks XSS & API DoS)
-        sanitized_tickers = sanitize_peer_list(raw_basket_input, max_peers=MAX_BATCH_TICKERS)
+        sanitized_tickers: list[str] = []
+        skipped_log: list[dict] = []
+        for token in raw_basket_input.split(","):
+            if not token.strip():
+                continue
+            try:
+                ticker = sanitize_ticker(token)
+            except ValuationError:
+                skipped_log.append({"Ticker": "Invalid symbol", "Reason": "Invalid ticker format."})
+                continue
+            if ticker not in sanitized_tickers:
+                sanitized_tickers.append(ticker)
+            if len(sanitized_tickers) >= MAX_BATCH_TICKERS:
+                break
         if not sanitized_tickers:
             raise ValuationError("Please enter at least one valid stock ticker to scan.")
 
@@ -314,7 +332,6 @@ if scan_btn:
         macro["risk_free_rate"] = live_rf if (use_live_tnx and is_live) else base_rf
 
         results_rows: list[dict] = []
-        skipped_log: list[dict] = []
 
         progress = st.progress(0.0, text="Initializing sanitized batch scan...")
         total_count = len(sanitized_tickers)
@@ -350,6 +367,7 @@ if scan_btn:
                     if wacc_res is None:
                         raise ValuationError("WACC calculation failed.")
                     discount_rate, mkt_cap, debt = wacc_res
+                    discount_rate = max(discount_rate, terminal_growth + 0.01)
                     dcf_res = run_dcf_valuation(
                         clean_data,
                         info,

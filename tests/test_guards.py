@@ -27,12 +27,12 @@ def test_financials_require_dividends_and_bypass_dcf():
 
 def test_corporate_routes_to_dcf_with_null_industry():
     info = {"industry": None, "sharesOutstanding": 100}
-    assert validate_company(info, pd.DataFrame({"Free Cash Flow": [10]})) == "DCF"
+    assert validate_company(info, pd.DataFrame({"FCFF": [10]})) == "DCF"
 
 
 @pytest.mark.parametrize("latest", [0, -1])
 def test_prior_positive_cash_flow_cannot_mask_latest_loss(latest):
-    data = pd.DataFrame({"Free Cash Flow": [100, latest]})
+    data = pd.DataFrame({"FCFF": [100, latest]})
     with pytest.raises(ValuationError, match="non-positive"):
         validate_company({"sharesOutstanding": 100}, data)
 

@@ -6,7 +6,7 @@
 
 Release commit `a4c4a6b` is pushed to `main` and tagged `v1.0`. The working tree was clean after release. The offline suite passed 48 tests on Python 3.12.13. Streamlit Community Cloud is serving `app.py` on Python 3.12.16 at [finengine-6o7kmaiw25m3fyj3xxohtk.streamlit.app](https://finengine-6o7kmaiw25m3fyj3xxohtk.streamlit.app/).
 
-## Current development status — Phase 2
+## Earlier Phase 2 development record
 
 The last verified production release is v1.0. The stabilization branch was pushed through `6ba548d` (91 local tests reported). Hosted revision, recovery configuration and complete recovery remain unverified. Earlier recovery email arrived but redirected to localhost with an expired/invalid credential. The two-client, bidirectional API ownership test and hosted durability checks remain open. Later sections describe historical verification runs.
 
@@ -120,3 +120,25 @@ Release recommendation **HOLD** pending controlled RLS, live recovery, and compl
 ## Free research pilot
 
 Use beta_app.py for the free pilot deployment. It exposes the signed-in research calculator with sample and user-entered inputs, including a downloadable DCF workbook. The standard app.py entry point still serves the full terminal. The pilot is implemented locally and the full offline suite passed 115 tests. Hosted deployment, provider agreements and user demand remain open. ₹399/month is a proposed price for research interviews. The shared checklist contains the two supplier candidates, questions, pilot tasks and verified milestones.
+
+
+## Phase 2 validation · December 22
+
+The pilot branch is `feature/phase2-market-context`. Source candidate `72bb3593cbc19fe5d262e899b170959b4a1012d1` and local isolated integration commit `dcd0edb` have identical trees. Local Python 3.12.13 suite: 116 passed; pip check and diff check passed. [Exact candidate CI](https://github.com/yparv86-ctrl/FinEngine/actions/runs/51131843254) passed. The pilot contains stabilization through `6ba548d`; the remote comparison showed zero commits behind. The pending stabilization audit regression was included and its original checkout edits preserved. Historical handoff material above describes earlier tests.
+
+**Task 4 — calculation test.** Case RELIANCE.NS uses synthetic FCFF of INR 100 crore, 10 crore shares, 10% nominal WACC, zero growth, debt and cash. The independent perpetuity gives 100/0.10 = 1,000 crore EV and equity, or INR 100/share. No arbitrary case-ID field exists on these standard surfaces.
+
+| Surface | Expected | Observed and precision | Status |
+|---|---|---|---|
+| Terminal | INR 100/share | Synthetic NSE form, unrounded table value approximately 100, currency INR, quote 90. WACC input 10%. No EV/equity totals in result table. | Passed locally |
+| Batch | Same | Same inputs, approximately 100 in ranked result and opened batch workbook. Result table omits WACC and bridge totals. | Passed locally |
+| Ledger | One INR_DCF row, 100/share, 0.10 rate | One explicit save reached a local in-memory table double through the real insert code. Owner, symbol, model, numeric price, intrinsic value and fractional rate matched. Currency encoded by model; no bridge fields. | Passed locally; hosted write Blocked |
+| PDF | INR 100.00 and 10.00% | Terminal-generated PDFKit page rendered, text contained identifier, formatted value and rate. No EV/equity totals. | Passed locally |
+| Standard Excel | INR 100/share, 10% | Opened terminal-generated workbook; numeric B8 approximately 100, B9 0.10, separate format for percent. History uses crore. No enterprise/equity bridge in executive summary. | Passed locally |
+| Research scenario bridge | INR 1,000 crore EV and equity | Controlled constant-FCFF fixture and hosted owner evidence reconcile the forecast and terminal components to 1,000. | Passed |
+
+Hosted screenshots and earlier downloads for research scenarios cover both currencies. The single-page pilot serves sample/user inputs through beta_app.py; the hosted standard INR paths require a separate authorized staging app.py deployment with controlled inputs. Earlier US exports do not close that check. Task 3 requires genuine licensed vendor samples for FCFF and filing parity.
+
+**Task 5 — direct observation.** On the hosted desktop pilot a keyboard submission with the default USD DCF inputs displayed 150.25. Editing base FCFF from 100 to 120 million and pressing Return produced USD 180.31. After selecting Download, the input and result remained visible; the opened workbook stored 180.3058564084502 and FCFF 120. The local regression separately runs the zero-growth INR sequence 100 → 120, inspects the recalculated bridge and workbook, and exercises a download rerun. The scenario page has no ledger save action. The patch identifies the last calculation and its assumptions and restores the matching DCF case on rerun. Hosted candidate revision and complete desktop/mobile keyboard traversal and visible focus remain unverified. These are engineering observations; no researcher responses or purchase evidence were supplied.
+
+**Tasks 6–8.** Pilot URL https://finengine-pilot.streamlit.app and owner-confirmed staging project/link checks carried forward. Staging commit and rollback are Blocked pending verified deployment-to-branch mapping and revision readback. Candidate CI is independent of deployment. No approved admin role matrix or accounts; admin provisioning Deferred. No hosted measurements of replica count, simultaneous writes or persistence across worker replacement. Redis Deferred pending measurements. OPEN_TASKS.md records the owners of the outstanding work. Joint sign-off remains open.

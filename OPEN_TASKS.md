@@ -44,7 +44,11 @@ Use this as the shared checklist for stabilization and Phase 2. Append newly dis
 - [x] Define the supplier comparison. Ask both for NSE/BSE closing prices, corporate actions and consolidated annual statements, fixed and per-user fees, historical depth, corrections and identifiers. Request written terms for hosted display, snapshot retention, derived valuations, XLSX/PDF downloads, client sharing, attribution and termination. Supply a sample workbook and ask which fields a subscriber may give a client. Evaluate US rights separately.
 - [x] Define the pilot. Ask each researcher to complete a second company valuation, change an assumption, export the workbook and explain the result. Record task completion, repeat use, blockers and whether they would pay ₹399/month. Record aggregate counts without storing financial inputs. Compare net monthly proceeds after taxes, fees and variable costs with fixed feed costs divided by realistic paying users.
 - [ ] Obtain the two written quotes and sample feeds; compare both on the same issuers, periods, consolidated revenue, FCFF inputs, missing values and licensing terms. Select a provider only after the data and rights pass.
-- [ ] Deploy beta_app.py to a designated pilot app. Verify authentication, direct-link restrictions, both currencies and the downloaded workbook there. Conduct the pilot and review actual costs and repeat use before enabling billing.
+- [x] Deploy the [pilot app](https://finengine-pilot.streamlit.app). The owner confirmed deployment and showed a signed-in session on the pilot host.
+- [x] The owner cross-checked the pilot connection and confirmed it uses the intended staging Supabase project (`datjerjxlsyyggtobrcw`).
+- [x] Check the hosted NSE example and its downloaded workbook. The screenshots show INR 614.4567 crore of forecast value plus INR 385.5433 crore of terminal value. With zero cash and debt and 10 crore shares, the app and workbook both show INR 100 per share. The workbook labels the market NSE, currency INR and amount units crore.
+- [x] Owner confirmed the signed-out direct-link check and the hosted USD example and workbook.
+- [ ] Run the researcher pilot and review repeat use, willingness to pay and actual costs before enabling billing.
 
 ### Local engineering checks completed
 
@@ -53,3 +57,20 @@ Use this as the shared checklist for stabilization and Phase 2. Append newly dis
 - [x] Tested residual income and reverse DCF against independent examples and the research page.
 - [x] Tested terminal and batch INR results, crore workbook scaling and the ledger save call locally.
 - [x] Added offline CI configuration and ran the full local suite on the pilot branch: 115 passed.
+
+
+### Tasks 4–8 review · December 22
+
+- [x] **Passed — controlled INR calculation.** Terminal, batch, local saved payload, PDF and standard Excel evidence are in HANDOFF.md. The hosted research workbooks passed for both currencies.
+- [ ] **Blocked — standard hosted parity and Task 3.** Deployment owner: identify an authorized standard-terminal staging deployment and controlled fixture; measure ledger count around one explicit save and inspect the owned row. Vendor liaison: obtain licensed sample statements and reconcile real FCFF separately.
+- [ ] **Deferred — Indian peers.** Empty peer input/sheet on INR route. Modeling reviewer needs a licensed comparable universe and net-debt controls.
+- [ ] **Deferred — Indian sensitivity.** INR route supplies an empty sensitivity frame. Reviewer needs independently reconciled INR grids before enabling this sheet.
+- [ ] **Deferred — Indian Monte Carlo.** Indian terminal calls deterministic DCF only. Reviewer needs agreed INR distributions and percentile fixtures.
+- [ ] **Deferred — Indian dividend model.** Filing route accepts only DCF; reviewer needs dividend coverage and an INR cost-of-equity fixture. US entry rejects Indian provider suffixes. Keep the pilot on entered values.
+- [x] **Passed — scenario edit and download.** Desktop USD FCFF 100 → 120 million, displayed 150.25 → 180.31; new downloaded workbook matched. Controlled INR and retained input/output rerun tests passed locally.
+- [ ] **Blocked — usability and feedback.** QA: run full keyboard-only traversal with visible focus on desktop and narrow mobile viewport; the desktop check used pointer selection for the download. Pilot coordinator: collect aggregate completion, repeat use and stated price responses separately from purchases.
+- [x] **Passed — local integration and candidate CI.** 116 tests, dependency consistency and diff checks passed. GitHub validated candidate 72bb359 in [Actions](https://github.com/yparv86-ctrl/FinEngine/actions/runs/51131843254).
+- [ ] **Blocked — staging rollback.** Deployment owner: confirm pilot URL, beta_app.py, branch and exact deployed SHA in Cloud settings. Establish a known-good hosted SHA, restore it on staging and calculate, restore candidate and calculate again. Final deployed SHA unknown.
+- [ ] **Deferred — admin and Redis.** Owner: approve a role/permission matrix and staging identities before testing grants/denials. Operator: measure replica count, overlapping writes and limiter state before/after replacement. No measured need for shared storage yet.
+- [ ] **Blocked — economics and rights.** Accord Fintech and Global Datafeeds each have unknown fixed fees, per-user charges, usage caps, hosted display, retention, downloads and client-sharing permissions. Vendor liaison: obtain written quotes covering each item. No collected demand/purchase evidence available for either comparison. For tax-inclusive ₹399, monthly contribution C = 399/(1+t) minus payment fees per charge, per-user vendor fee and other per-user monthly costs; t is the applicable tax rate. With positive C, required subscribers = ceiling(total monthly fixed fees / C). At C ≤ 0, additional users cannot cover positive fixed costs. Owner: confirm tax treatment, fee basis, quote and pilot demand. Billing and Pro Deferred until plan approval and written rights.
+- [ ] **Blocked — stabilization live checks.** Account owner: earlier recovery email arrived; verify updated password, fresh login, old-password rejection and consumed-code rejection privately in staging. QA: authenticate two independent test clients, verify each known own row and both cross-reads. Operator: verify restart/replacement storage behavior. Joint review follows these checks.

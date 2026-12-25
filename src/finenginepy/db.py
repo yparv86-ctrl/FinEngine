@@ -251,26 +251,32 @@ def _recovery_url() -> str:
     return destination
 
 
-def _complete_recovery(email, code, password, confirmation):
-    if not EMAIL_REGEX.fullmatch(email) or not code.isascii() or not code.isdigit():
-        return "Enter the email address and recovery code from your message."
+def _complete_recovery(token_hash, password, confirmation, legacy_confirmation=None):
+    legacy_flow = legacy_confirmation is not None
+    if legacy_flow:
+        email, code, password, confirmation = token_hash, password, confirmation, legacy_confirmation
+        if not EMAIL_REGEX.fullmatch(email) or not code.isascii() or not code.isdigit():
+            return "Enter the email address and recovery code from your message."
     if password != confirmation:
         return "The passwords do not match."
     problem = _validate_password_strength(password)
     if problem:
         return problem
-    # This client exists only for one submission. Never promote its session to the UI.
-    client = None
     try:
-        client = create_client(*_resolve_https_credentials())
-        response = client.auth.verify_otp({"email": email, "token": code, "type": "recovery"})
+        # Keep compatibility for existing email/code callers; link recovery uses the scoped client.
+        client = create_client(*_resolve_https_credentials()) if legacy_flow else get_scoped_client()
+        payload = ({"email": email, "token": code, "type": "recovery"} if legacy_flow else
+                   {"token_hash": token_hash, "type": "recovery"})
+        response = client.auth.verify_otp(payload)
         if not response.session or not response.user:
-            return "The recovery code is invalid or expired. Request a new message."
+            return ("The recovery code is invalid or expired. Request a new message." if legacy_flow else
+                    "This password reset link is invalid or expired. Request a new one.")
         client.auth.update_user({"password": password})
     except Exception:
-        return "Password recovery could not be completed. Request a new message."
+        return ("Password recovery could not be completed. Request a new message." if legacy_flow else
+                "This password reset link is invalid or expired. Request a new one.")
     finally:
-        if client is not None:
+        if legacy_flow:
             try:
                 client.auth.sign_out({"scope": "local"})
             except Exception:
@@ -278,30 +284,45 @@ def _complete_recovery(email, code, password, confirmation):
     return None
 
 
-def _recovery_gate():
-    if st.query_params.get("recover") == "1":
-        st.query_params.clear()
-        _clear_account_state()
-        st.session_state["recovering"] = True
-    if not st.session_state.get("recovering"):
+def _recovery_gate(token_hash):
+    with st.columns([1, 1.35, 1])[1]:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div style="text-align: center; padding: 6px 0 10px;">
+                    <div style="display: inline-block; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #F59E0B; padding: 4px 12px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 10px;">
+                        Private Wealth Gold
+                    </div>
+                    <h3 style="margin: 0; font-weight: 700; color: #F9FAFB;">Set New Password</h3>
+                    <p style="color: #9CA3AF; font-size: 0.86rem; margin-top: 4px;">
+                        Create a secure password for your account.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            with st.form("set_new_password", clear_on_submit=True):
+                password = st.text_input("New password (8+ chars, upper, lower & number)", type="password")
+                confirm = st.text_input("Confirm new password", type="password")
+                submitted = st.form_submit_button("Update Password", type="primary", use_container_width=True)
+                if submitted:
+                    error = _complete_recovery(token_hash, password, confirm)
+                    if error:
+                        if error.startswith("This password reset link is invalid or expired."):
+                            st.query_params.clear()
+                        st.error(error)
+                    else:
+                        st.query_params.clear()
+                        st.session_state["recovery_complete"] = True
+                        st.rerun()
+            st.caption("For informational and educational research only — not investment advice.")
+    if st.session_state.pop("recovery_complete", False):
+        st.success("Password updated. Sign in with your new password.")
+        st.stop()
+    if submitted:
+        st.stop()
+    if not token_hash:
         return
-    with st.form("recover_password", clear_on_submit=True):
-        st.subheader("Choose a new password")
-        email = st.text_input("Account email").strip()
-        code = st.text_input("Recovery code", type="password")
-        password = st.text_input("New password", type="password")
-        confirm = st.text_input("Confirm new password", type="password")
-        if st.form_submit_button("Update password"):
-            error = _complete_recovery(email, code, password, confirm)
-            if error:
-                st.error(error)
-            else:
-                st.session_state.pop("recovering", None)
-                st.session_state["recovery_complete"] = True
-                st.rerun()
-    if st.button("Return to sign in"):
-        st.session_state.pop("recovering", None)
-        st.rerun()
     st.stop()
 
 
@@ -310,7 +331,15 @@ def require_auth():
     Server-side authentication gate with brute-force throttling, JWT verification,
     and an institutional glassmorphic login portal.
     """
-    _recovery_gate()
+    token_hash = st.query_params.get("token_hash")
+    recovery_type = st.query_params.get("type")
+    if token_hash and recovery_type == "recovery":
+        _recovery_gate(token_hash)
+    if st.query_params.get("recover") == "1":
+        st.query_params.clear()
+        _clear_account_state()
+        st.session_state["recovering"] = True
+        st.stop()
     if st.session_state.pop("recovery_complete", False):
         st.success("Password updated. Sign in with your new password.")
     user = st.session_state.get("user")

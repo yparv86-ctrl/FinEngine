@@ -1,3 +1,4 @@
+from math import isfinite
 import re
 import pandas as pd
 
@@ -7,6 +8,14 @@ TICKER_REGEX = re.compile(r"^[A-Z0-9.\-]{1,10}$")
 class ValuationError(Exception):
     """Custom exception raised when a company cannot be reliably valued."""
     pass
+
+
+def positive_share_count(value):
+    try:
+        shares = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return not isinstance(value, bool) and isfinite(shares) and shares > 0
 
 
 def sanitize_ticker(raw_ticker: str) -> str:
@@ -92,7 +101,7 @@ def validate_company(info: dict, clean_data: pd.DataFrame) -> str:
     # ROUTE 2: Standard Operating Companies -> 3-Stage DCF
     if clean_data is None or clean_data.empty or "FCFF" not in clean_data.columns:
         raise ValuationError(
-            "Valuation Halted: No historical Free Cash Flow statement records could be extracted for DCF."
+            "Valuation Halted: Annual cash-flow statements are unavailable for this ticker. Check the symbol (Apple is AAPL) or retry later."
         )
 
     valid_fcf = clean_data["FCFF"].tail(1).dropna()
@@ -108,10 +117,9 @@ def validate_company(info: dict, clean_data: pd.DataFrame) -> str:
             "Standard 3-Stage DCF requires positive baseline cash generation."
         )
 
-    shares = float(info.get("sharesOutstanding") or 0.0)
-    if shares <= 0:
+    if not positive_share_count(info.get("sharesOutstanding")):
         raise ValuationError(
-            "Valuation Halted: Diluted shares outstanding is missing or zero."
+            "Valuation Halted: A valid outstanding share count is unavailable. Retry when the provider has share data."
         )
 
     print(f"[✓] ROUTER: Sector is '{sector}'. Routing to 3-Stage DCF.")

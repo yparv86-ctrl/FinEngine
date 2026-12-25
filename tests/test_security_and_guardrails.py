@@ -40,7 +40,7 @@ def test_peer_cap_counts_distinct_normalized_symbols():
     ({"sector": "Financial Services", "dividendRate": 0}, 10, "positive dividend"),
     ({}, -1, "non-positive"),
     ({}, 0, "non-positive"),
-    ({"sharesOutstanding": 0}, 10, "Diluted shares"),
+    ({"sharesOutstanding": 0}, 10, "outstanding share count"),
 ])
 def test_company_halts(metadata, fcf, reason):
     with pytest.raises(ValuationError, match=reason):
@@ -148,3 +148,26 @@ def test_login_lockout_isolation_and_success(tmp_path):
         attempt(second)
     assert not limiter.begin_login(second)
     assert not limiter.begin_login(first)
+
+
+@pytest.mark.parametrize(("primary", "history", "expected"), [
+    (None, 120, 120), (100, 120, 100), (float("nan"), 120, 120),
+    (0, None, None), ("invalid", float("inf"), None),
+])
+def test_share_count_from_provider(monkeypatch, primary, history, expected):
+    from types import SimpleNamespace
+    from finenginepy import data_fetcher
+
+    statement = pd.DataFrame({"year": [10]}, index=["Free Cash Flow"])
+    stock = SimpleNamespace(financials=statement, balance_sheet=statement,
+                            cashflow=statement, info={"sharesOutstanding": primary},
+                            fast_info={"shares": history})
+    monkeypatch.setattr(data_fetcher.yf, "Ticker", lambda symbol: stock)
+    *_, info = data_fetcher.fetch_raw_data("MSFT")
+    clean = pd.DataFrame({"FCFF": [10]})
+    if expected is None:
+        with pytest.raises(ValuationError, match="outstanding share count"):
+            validate_company(info, clean)
+    else:
+        assert info["sharesOutstanding"] == expected
+        assert validate_company(info, clean) == "DCF"

@@ -1,6 +1,8 @@
 import yfinance as yf
 import pandas as pd
 
+from .guards import positive_share_count
+
 def fetch_raw_data(ticker_symbol):
     print(f"Opening the ledgers for {ticker_symbol}...")
     stock = yf.Ticker(ticker_symbol)
@@ -10,6 +12,15 @@ def fetch_raw_data(ticker_symbol):
     cf = stock.cashflow
     info = stock.info
     
+    if info and not cf.empty and not positive_share_count(info.get("sharesOutstanding")):
+        # Use the same listing's share history when the quote profile lacks a count.
+        try:
+            shares = stock.fast_info["shares"]
+        except Exception:
+            shares = None
+        if positive_share_count(shares):
+            info = {**info, "sharesOutstanding": shares}
+
     return inc, bal, cf, info
 
 def clean_financials(inc, bal, cf, normalized_tax_rate=0.21):
